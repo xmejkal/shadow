@@ -35,6 +35,12 @@ header p{margin:8px 0 0;color:var(--muted);max-width:70ch}
 .tabs button{background:transparent;color:#d9d6cf;border:1px solid #474a52;border-radius:999px;padding:8px 14px;font:500 14px Inter,sans-serif;min-height:40px;cursor:pointer}
 .tabs button[aria-pressed=true]{background:#ffb54a;color:#1b1300;border-color:#ffb54a}
 .hint{color:#bdbab3;font-size:14px;margin:10px 2px 0}
+.sliders{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 18px;margin-top:12px;padding-top:10px;border-top:1px solid #3a3d44}
+.slider{display:grid;gap:2px;color:#d9d6cf;font-size:14px}
+.slider span{display:flex;justify-content:space-between;gap:8px}
+.slider output{font-weight:600;color:#ffb54a;white-space:nowrap}
+.slider input{width:100%;min-height:36px;accent-color:#ffb54a;cursor:pointer}
+.slider input:focus-visible{outline:3px solid #ffb54a;outline-offset:2px}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:#bdbab3;margin:6px 2px 0}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .controls{display:grid;gap:14px}
@@ -93,6 +99,7 @@ code{font-size:14px;overflow-wrap:anywhere}
         <canvas id="wallCanvas" width="800" height="600" tabindex="0" aria-label="Wall. Click to place the LED; arrow keys nudge it."></canvas>
         <p class="hint" id="wallHint">Click on the picture to place the LED. Arrow keys nudge it (Shift for bigger steps).</p>
         <div class="legend" id="wallLegend"></div>
+        <div class="sliders" id="sliders" aria-label="Live settings"></div>
       </div>
     </section>
 

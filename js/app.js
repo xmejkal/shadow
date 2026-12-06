@@ -8,14 +8,20 @@ const findEngine = (engineId) => SHADE_ENGINES.find((engine) => engine.id === en
 /* ------------------------------------------------------------------ *
  * Shadow simulation (engine-agnostic)
  * ------------------------------------------------------------------ */
-function simulateShadow(design, target) {
-  const scale = SIMULATION_LONG_SIDE_PX / Math.max(target.widthPx, target.heightPx);
+/**
+ * Renders what the surface would show. Quick mode (slider dragging) uses a smaller image
+ * and a single point-light sample so it keeps up with the pointer.
+ */
+function simulateShadow(design, target, isQuick = false) {
+  const longSidePx = isQuick ? QUICK_PREVIEW_LONG_SIDE_PX : SIMULATION_LONG_SIDE_PX;
+  const scale = longSidePx / Math.max(target.widthPx, target.heightPx);
   const width = Math.max(1, Math.round(target.widthPx * scale)), height = Math.max(1, Math.round(target.heightPx * scale));
-  const ledSamples = makeLedSampleOffsets(design.settings.ledEmitterSizeMm);
+  const ledSamples = isQuick ? [[0, 0]] : makeLedSampleOffsets(design.settings.ledEmitterSizeMm);
   const litFraction = new Float32Array(width * height);
   const brightness = new Float32Array(width * height);
-  const { ledPosition, pixelsPerMm, ledDistance, tubeRadius } = design;
-  const referenceDistance = Math.hypot(tubeRadius, ledDistance);
+  const { ledPosition, pixelsPerMm } = design;
+  const ledDistance = design.settings.ledDistanceMm;
+  const referenceDistance = ledDistance; // brightness 1 directly under the lamp
   for (let y = 0; y < height; y++) {
     const wallY = (ledPosition.yPx - (y + 0.5) / scale) / pixelsPerMm;
     for (let x = 0; x < width; x++) {
@@ -46,9 +52,9 @@ const elements = {
   viewerCanvas: document.getElementById('viewerCanvas'), viewerFig: document.getElementById('viewerFig'),
   viewerNote: document.getElementById('viewerNote'), mapTitle: document.getElementById('mapTitle'),
   mapCaption: document.getElementById('mapCaption'), mapLegend: document.getElementById('mapLegend'),
-  limits: document.getElementById('limits'),
+  limits: document.getElementById('limits'), sliders: document.getElementById('sliders'),
 };
-const state = { settings: loadSettings(), sourceLuminance: null, target: null, ledPosition: null, design: null, simulation: null, triangles: null, view: 'target', regenerateTimer: 0, downloads: null };
+const state = { quickPreviewPending: false, settings: loadSettings(), sourceLuminance: null, target: null, ledPosition: null, design: null, simulation: null, triangles: null, view: 'target', regenerateTimer: 0, downloads: null };
 
 function loadSettings() {
   try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || '{}') }; }
@@ -81,7 +87,8 @@ function onSettingsInput(event) {
   else if (input.tagName === 'SELECT') state.settings[key] = input.value;
   else { const number = parseFloat(input.value); if (!Number.isFinite(number)) return; state.settings[key] = number; }
   saveSettings();
-  if (key === 'engineId' && event.type === 'change') { renderSettingsForm(); setView(state.view); }
+  syncSliderToSetting(key);
+  if (key === 'engineId' && event.type === 'change') { renderSettingsForm(); renderSliders(); setView(state.view); }
   if (key === 'darknessThreshold' || key === 'invertImage') rebuildTargetMask();
   scheduleRegenerate();
 }
@@ -177,6 +184,34 @@ function scheduleRegenerate(delay = REGENERATE_DEBOUNCE_MS) {
   drawWall();
   state.regenerateTimer = setTimeout(regenerate, delay);
 }
+/** Fast preview while a slider moves: plan + small simulation, no mesh. */
+function runQuickPreview() {
+  state.quickPreviewPending = false;
+  if (!state.target) return;
+  try {
+    const engine = findEngine(state.settings.engineId);
+    const design = engine.plan(state.settings, state.target, state.ledPosition);
+    state.design = design;
+    state.simulation = simulateShadow(design, state.target, true);
+    state.triangles = null;
+    engine.drawMap(design, elements.unrolled);
+    renderStats(design);
+    drawWall();
+    setStatus('Previewing… release the slider for the full result.');
+  } catch (error) {
+    state.design = null; state.simulation = null; state.triangles = null;
+    drawWall(); renderStats(null);
+    setStatus(error.message || String(error), true);
+  }
+  updateDownloadButton();
+}
+function scheduleQuickPreview() {
+  clearTimeout(state.regenerateTimer);
+  if (state.quickPreviewPending) return;
+  state.quickPreviewPending = true;
+  requestAnimationFrame(runQuickPreview);
+}
+
 function regenerate() {
   if (!state.target) return;
   setStatus('Calculating…');
@@ -208,8 +243,48 @@ function regenerate() {
 }
 function renderStats(design) {
   if (!design) { elements.stats.innerHTML = ''; return; }
-  const rows = [...design.engine.summarize(design), { label: 'Triangles', value: (state.triangles.length / 9).toLocaleString() }, { label: 'STL size', value: `${((84 + state.triangles.length / 9 * 50) / 1048576).toFixed(1)} MB` }];
+  const triangleCount = state.triangles ? state.triangles.length / 9 : null;
+  const rows = [...design.engine.summarize(design),
+    { label: 'Triangles', value: triangleCount === null ? 'updating…' : triangleCount.toLocaleString() },
+    { label: 'STL size', value: triangleCount === null ? 'updating…' : `${((84 + triangleCount * 50) / 1048576).toFixed(1)} MB` }];
   elements.stats.innerHTML = rows.map((row) => `<div><dt>${row.label}</dt><dd class="${row.isWarning ? 'bad' : ''}">${row.value}</dd></div>`).join('');
+}
+
+
+/* ---------- Live sliders under the wall preview ---------- */
+/** Formats a setting for the slider readout, e.g. "120 mm" or "0.45". */
+function formatSettingValue(field, value) {
+  const decimals = field.step >= 1 ? 0 : field.step >= 0.1 ? 1 : 2;
+  return `${Number(value).toFixed(decimals)}${field.unit ? ` ${field.unit}` : ''}`;
+}
+function renderSliders() {
+  const sliderFields = SETTINGS_SCHEMA.filter((field) => field.slider && isFieldForEngine(field, state.settings.engineId));
+  elements.sliders.innerHTML = sliderFields.map((field) => {
+    const [sliderMin, sliderMax] = field.slider;
+    const value = Math.min(sliderMax, Math.max(sliderMin, state.settings[field.key]));
+    return `<label class="slider"><span>${field.label}<output id="slider-output-${field.key}">${formatSettingValue(field, state.settings[field.key])}</output></span>` +
+      `<input type="range" id="slider-${field.key}" data-key="${field.key}" min="${sliderMin}" max="${sliderMax}" step="${field.step}" value="${value}"></label>`;
+  }).join('');
+}
+function syncSliderToSetting(key) {
+  const field = SETTINGS_SCHEMA.find((candidate) => candidate.key === key);
+  const slider = document.getElementById(`slider-${key}`);
+  if (!field || !slider) return;
+  slider.value = state.settings[key];
+  document.getElementById(`slider-output-${key}`).textContent = formatSettingValue(field, state.settings[key]);
+}
+function onSliderInput(event) {
+  const key = event.target.dataset.key;
+  if (!key) return;
+  const field = SETTINGS_SCHEMA.find((candidate) => candidate.key === key);
+  state.settings[key] = parseFloat(event.target.value);
+  document.getElementById(`slider-output-${key}`).textContent = formatSettingValue(field, state.settings[key]);
+  const numberInput = document.getElementById(`setting-${key}`);
+  if (numberInput) numberInput.value = state.settings[key];
+  if (key === 'darknessThreshold') rebuildTargetMask();
+  if (state.view === 'target') setView('shadow'); // sliding is about seeing the shadow change
+  if (event.type === 'change') { saveSettings(); scheduleRegenerate(0); }
+  else scheduleQuickPreview();
 }
 
 /* ---------- Wall canvas ---------- */
@@ -218,7 +293,7 @@ function setView(view) {
   for (const button of document.querySelectorAll('[data-view]')) button.setAttribute('aria-pressed', String(button.dataset.view === view));
   const legends = {
     target: findEngine(state.settings.engineId).targetLegendHtml,
-    shadow: '<span>What the wall would show with this shade and LED size.</span>',
+    shadow: '<span>What the surface would show with this design and LED size. Drag the sliders below to play.</span>',
     diff: `<span><i style="background:rgb(${MISSING_SHADOW_RGB})"></i>shadow missing</span><span><i style="background:rgb(${EXTRA_SHADOW_RGB})"></i>extra shadow</span>`,
   };
   elements.wallLegend.innerHTML = legends[view];
@@ -381,6 +456,9 @@ async function downloadStl() {
 renderSettingsForm();
 elements.settingsForm.addEventListener('input', onSettingsInput);
 elements.settingsForm.addEventListener('change', onSettingsInput);
+renderSliders();
+elements.sliders.addEventListener('input', onSliderInput);
+elements.sliders.addEventListener('change', onSliderInput);
 document.querySelectorAll('[data-view]').forEach((button) => button.addEventListener('click', () => setView(button.dataset.view)));
 document.querySelectorAll('[data-sample]').forEach((button) => button.addEventListener('click', () => loadSample(button.dataset.sample)));
 elements.fileInput.addEventListener('change', () => { const file = elements.fileInput.files[0]; if (file) loadImageFile(file); elements.fileInput.value = ''; });

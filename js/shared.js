@@ -11,6 +11,7 @@ const SIMULATION_LONG_SIDE_PX = 640;
 const LED_SAMPLE_COUNT = 8;
 const GOLDEN_ANGLE_RAD = 2.399963229728653;
 const REGENERATE_DEBOUNCE_MS = 350;
+const QUICK_PREVIEW_LONG_SIDE_PX = 320; // simulation size while a slider is being dragged
 const LED_NUDGE_SMALL_PX = 2;
 const LED_NUDGE_LARGE_PX = 20;
 const WALL_LIT_RGB = [243, 231, 210];
@@ -38,21 +39,22 @@ const DEFAULT_SETTINGS = {
   includeGroundPlate: true, groundPlateThicknessMm: 2,
 };
 
-/** Form schema, grouped by fieldset. Fields without `engines` are shared by every engine. */
+/** Form schema, grouped by fieldset. Fields without `engines` are shared by every engine.
+ *  Fields with `slider: [min, max]` also get a live slider under the wall preview. */
 const SETTINGS_SCHEMA = [
   { group: 'Engine', key: 'engineId', type: 'engine' },
-  { group: 'Picture', key: 'wallImageWidthMm', label: 'Picture width on the surface', unit: 'mm', min: 50, max: 3000, step: 10 },
-  { group: 'Picture', key: 'darknessThreshold', label: 'Dark threshold', hint: '0 to 1; darker than this becomes shadow', min: 0.05, max: 0.95, step: 0.05 },
+  { group: 'Picture', key: 'wallImageWidthMm', slider: [100, 1200], label: 'Picture width on the surface', unit: 'mm', min: 50, max: 3000, step: 10 },
+  { group: 'Picture', key: 'darknessThreshold', slider: [0.1, 0.9], label: 'Dark threshold', hint: '0 to 1; darker than this becomes shadow', min: 0.05, max: 0.95, step: 0.05 },
   { group: 'Picture', key: 'invertImage', type: 'check', label: 'Invert (light parts become shadow)' },
-  { group: 'Lamp', key: 'ledDistanceMm', label: 'LED height above the surface', hint: 'the wall or the ground the shadow falls on', unit: 'mm', min: 10, max: 1000, step: 5 },
-  { group: 'Lamp', key: 'ledEmitterSizeMm', label: 'LED emitter size', hint: 'bigger means softer edges', unit: 'mm', min: 0, max: 20, step: 0.1 },
+  { group: 'Lamp', key: 'ledDistanceMm', slider: [30, 400], label: 'LED height above the surface', hint: 'the wall or the ground the shadow falls on', unit: 'mm', min: 10, max: 1000, step: 5 },
+  { group: 'Lamp', key: 'ledEmitterSizeMm', slider: [0, 8], label: 'LED emitter size', hint: 'bigger means softer edges', unit: 'mm', min: 0, max: 20, step: 0.1 },
   { group: 'Lamp', key: 'realisticFalloff', type: 'check', label: 'Realistic brightness (dimmer far from the lamp)' },
 
-  { group: 'Shade', engines: ONLY_CYLINDER, key: 'tubeRadiusMm', label: 'Tube inner radius', unit: 'mm', min: 5, max: 300, step: 1 },
-  { group: 'Shade', engines: ONLY_CYLINDER, key: 'wallThicknessMm', label: 'Wall thickness', unit: 'mm', min: 0.4, max: 6, step: 0.1 },
-  { group: 'Shade', engines: ONLY_CYLINDER, key: 'cellSizeMm', label: 'Cut-out resolution', hint: 'about your nozzle width', unit: 'mm', min: 0.2, max: 5, step: 0.05 },
+  { group: 'Shade', engines: ONLY_CYLINDER, key: 'tubeRadiusMm', slider: [10, 80], label: 'Tube inner radius', unit: 'mm', min: 5, max: 300, step: 1 },
+  { group: 'Shade', engines: ONLY_CYLINDER, key: 'wallThicknessMm', slider: [0.6, 3], label: 'Wall thickness', unit: 'mm', min: 0.4, max: 6, step: 0.1 },
+  { group: 'Shade', engines: ONLY_CYLINDER, key: 'cellSizeMm', slider: [0.3, 3], label: 'Cut-out resolution', hint: 'about your nozzle width', unit: 'mm', min: 0.2, max: 5, step: 0.05 },
   { group: 'Shade', engines: ONLY_CYLINDER, key: 'baseHeightMm', label: 'Base ring height', unit: 'mm', min: 0, max: 50, step: 0.5 },
-  { group: 'Shade', engines: ONLY_CYLINDER, key: 'rimHeightMm', label: 'Top rim height', unit: 'mm', min: 0.4, max: 20, step: 0.2 },
+  { group: 'Shade', engines: ONLY_CYLINDER, key: 'rimHeightMm', slider: [0.4, 10], label: 'Top rim height', unit: 'mm', min: 0.4, max: 20, step: 0.2 },
   { group: 'Printing', engines: ONLY_CYLINDER, key: 'islandMode', type: 'select', label: 'Floating islands', options: [['show', 'Show them in red'], ['remove', 'Remove them'], ['skin', 'Add thin backing skin (print in clear)']] },
   { group: 'Printing', engines: ONLY_CYLINDER, key: 'skinThicknessMm', label: 'Backing skin thickness', unit: 'mm', min: 0.2, max: 2, step: 0.1 },
   { group: 'Printing', engines: ONLY_CYLINDER, key: 'supportRibCount', label: 'Support ribs if the rim floats', hint: 'only added when needed', min: 1, max: 12, step: 1 },
@@ -60,12 +62,12 @@ const SETTINGS_SCHEMA = [
   { group: 'Printing', engines: ONLY_CYLINDER, key: 'includeLedBridge', type: 'check', label: 'Add LED bridge (holds LED facing the wall)' },
   { group: 'Printing', engines: ONLY_CYLINDER, key: 'ledBodyHeightMm', label: 'LED + board height', unit: 'mm', min: 0.5, max: 20, step: 0.5 },
 
-  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'blockSectorCount', label: 'Blocks around the circle', hint: 'more means finer detail, thinner blocks', min: 12, max: 720, step: 1 },
-  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'blockDepthMm', label: 'Block depth (toward the lamp)', unit: 'mm', min: 1, max: 50, step: 0.5 },
+  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'blockSectorCount', slider: [24, 360], label: 'Blocks around the circle', hint: 'more means finer detail, thinner blocks', min: 12, max: 720, step: 1 },
+  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'blockDepthMm', slider: [2, 30], label: 'Block depth (toward the lamp)', unit: 'mm', min: 1, max: 50, step: 0.5 },
   { group: 'Blocks', engines: ONLY_BLOCKS, key: 'minBlockHeightMm', label: 'Shortest block', unit: 'mm', min: 0.4, max: 50, step: 0.1 },
-  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'maxBlockHeightMm', label: 'Tallest block', hint: 'kept below the LED', unit: 'mm', min: 2, max: 900, step: 1 },
-  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'lampKeepOutRadiusMm', label: 'Keep clear around the lamp', unit: 'mm', min: 0, max: 300, step: 1 },
-  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'minShadowLengthMm', label: 'Ignore shadow bits shorter than', unit: 'mm', min: 0.5, max: 50, step: 0.5 },
+  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'maxBlockHeightMm', slider: [10, 300], label: 'Tallest block', hint: 'kept below the LED', unit: 'mm', min: 2, max: 900, step: 1 },
+  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'lampKeepOutRadiusMm', slider: [0, 100], label: 'Keep clear around the lamp', unit: 'mm', min: 0, max: 300, step: 1 },
+  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'minShadowLengthMm', slider: [1, 20], label: 'Ignore shadow bits shorter than', unit: 'mm', min: 0.5, max: 50, step: 0.5 },
   { group: 'Printing', engines: ONLY_BLOCKS, key: 'includeGroundPlate', type: 'check', label: 'Ground plate under the blocks (one printed piece)' },
   { group: 'Printing', engines: ONLY_BLOCKS, key: 'groundPlateThicknessMm', label: 'Ground plate thickness', unit: 'mm', min: 0.6, max: 10, step: 0.2 },
 ];

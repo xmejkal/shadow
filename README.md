@@ -8,6 +8,8 @@ Load a picture (PNG, JPG or SVG), click where the light sits, and the tool works
 - a view of where the shadow differs from your picture,
 - a 3D preview.
 
+Live sliders under the preview change the light height, number of blocks and other key values. While you drag, a fast preview updates; when you let go, the full-quality result and the 3D model rebuild. A setting gets a slider when its entry in `SETTINGS_SCHEMA` has `slider: [min, max]`.
+
 You download the STL, plus any engine-specific files, as a zip.
 
 Everything runs in the browser. There is no build step and no server code.
