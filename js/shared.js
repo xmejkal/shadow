@@ -38,7 +38,7 @@ const DEFAULT_SETTINGS = {
   // Standing blocks
   blockSectorCount: 120, blockDepthMm: 6, minBlockHeightMm: 1.5, maxBlockHeightMm: 90,
   lampKeepOutRadiusMm: 20, minShadowLengthMm: 3, blockShape: 'box', blockWidthPercent: 100, maxBlockRotationDeg: 0,
-  blockLayoutStyle: 'organic', layoutRandomness: 0.6, layoutSeed: 1, detailStrategy: 'finer-outside', pegWidthMm: 4,
+  blockLayoutStyle: 'organic', layoutRandomness: 0.6, layoutSeed: 1, detailStrategy: 'finer-outside', pegWidthMm: 4, placementStrategy: 'scattered', learningSteps: 3000,
   includeGroundPlate: true, groundPlateThicknessMm: 2,
 };
 
@@ -75,6 +75,8 @@ const SETTINGS_SCHEMA = [
   { group: 'Printing', engines: ONLY_CYLINDER, key: 'ledBodyHeightMm', label: 'LED + board height', unit: 'mm', min: 0.5, max: 20, step: 0.5 },
 
   { group: 'Blocks', engines: ONLY_BLOCKS, key: 'blockSectorCount', essential: true, slider: [24, 360], label: 'Blocks around the circle', hint: '"same slices everywhere" only; more means finer detail, thinner blocks', min: 12, max: 720, step: 1 },
+  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'placementStrategy', essential: true, panel: true, type: 'select', label: 'Placement', options: [['scattered', 'Scattered (learned)'], ['rings', 'Rings around the lamp']] },
+  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'learningSteps', essential: true, slider: [0, 20000], label: 'Learning steps', hint: 'scattered only: more steps, better fit, slower', min: 0, max: 100000, step: 500 },
   { group: 'Blocks', engines: ONLY_BLOCKS, key: 'detailStrategy', essential: true, panel: true, type: 'select', label: 'Detail', options: [['finer-outside', 'Finer further out'], ['uniform', 'Same slices everywhere']] },
   { group: 'Blocks', engines: ONLY_BLOCKS, key: 'pegWidthMm', essential: true, slider: [0.8, 15], label: 'Peg width', hint: '"finer further out" only: how wide each piece is', unit: 'mm', min: 0.3, max: 50, step: 0.1 },
   { group: 'Blocks', engines: ONLY_BLOCKS, key: 'blockLayoutStyle', essential: true, panel: true, type: 'select', label: 'Layout style', options: [['organic', 'Organic (random)'], ['regular', 'Regular rings']] },

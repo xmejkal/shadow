@@ -23,6 +23,7 @@ Also included:
 - **Self-learning.** Searches for the settings that work best across chosen test pictures, with settings you can lock. The search method is a swappable strategy (`js/learning-strategies.js`): genetic algorithm, (1+λ) evolution strategy, random search as a baseline. It shows a live score chart and a top-5 table with Use and Save buttons.
 - **Pinned preview** that stays at the top while the settings scroll underneath, with **zoom and pan** (buttons, Ctrl + scroll, pinch, drag) and a toolbar: undo/redo (Ctrl+Z), zoom, fit, load picture, quick save, download STL.
 - **Picture editor:** crop, rotate (90° steps and fine straightening), mirror and zoom. It opens automatically for loaded photos and always works from the full-resolution original.
+- **Placement strategies for the blocks** (swappable). *Scattered (learned)*, the default: random spots and random pegs, kept greedily when they add wanted shadow, then improved by simulated annealing (move, turn, resize, taller or shorter, add, remove). No rings or slices. *Rings around the lamp*: the slice-based strategies below. Across the 19 test pictures: rings 85.0 %; scattered 79.1 % before learning, 82.1 % after 3,000 steps and 83.7 % after 10,000, with about 85 instead of 220 pegs.
 - **Detail strategies for the blocks** (swappable): *Same slices everywhere*, or *Finer further out*, where rings get more slices further out so every piece stays about one peg width wide. Pegs can be as small as 0.8 mm.
 - **Free-form obstacle shape** for 3D printing: wedge pieces that fill their slice exactly, with front edges following the picture and sloped tops ending each shadow edge where the picture does. Across the 19 test pictures: boxes 85.4 %, free-form with finer rings (2.5 mm pegs) 90.7 %; on the fine-detail pictures 65 % vs 79 %.
 - **Lamp off view.** The printed piece in soft daylight (three.js with shadows), tilted or straight from above, with an adjustable sun direction: how it looks on a shelf during the day.
@@ -103,7 +104,7 @@ js/preview-tools.js           zoom/pan on the pinned preview, toolbar, undo/redo
 js/picture-editor.js          crop / rotate / mirror dialog working from the full-resolution original
 js/learning-strategies.js     learning strategies (ask/tell interface on genomes in [0, 1))
 js/learning.js                self-learning runner and UI
-js/engines/*.js               one file per engine
+js/engines/*.js               one file per engine; scattered-placement.js is the blocks engine's learned placement
 js/app.js                     UI, simulation, 3D view (three.js), STL and zip export
 tests/smoke-test.js           headless check: loads the page, runs both engines, checks the output
 ```

@@ -190,13 +190,19 @@ const standingBlocksEngine = {
 
     if (pictureRadiusMm - keepOutRadius < 2 * RADIAL_SAMPLE_STEP_MM) throw new Error('The keep-clear circle covers the whole picture. Make it smaller.');
 
-    // Detail strategy: rings around the lamp, each cut into slices (more slices further out = finer detail there).
-    const rings = findDetailStrategy(settings.detailStrategy).makeRings({ keepOutRadius, pictureRadiusMm, sectorCount, pegWidthMm: settings.pegWidthMm });
     const layout = findLayoutStyle(settings.blockLayoutStyle).create(settings.layoutRandomness);
     const random = createSeededRandom(Math.round(settings.layoutSeed) * 7919 + sectorCount);
-    const isFreeform = settings.blockShape === 'freeform';
-    const blocks = [];
+    const isScattered = settings.placementStrategy === 'scattered';
+    const isFreeform = settings.blockShape === 'freeform' && !isScattered;
+    let blocks = [], rings = [], scatterSummary = null;
     let chainedRunCount = 0, freeformFallbackCount = 0;
+    if (isScattered) {
+      // Placement strategy "scattered": random spots + learning, no rings or slices at all.
+      ({ blocks, summary: scatterSummary } = placeScatteredPegs({ settings, target, ledPosition, pixelsPerMm, ledHeight, keepOutRadius, minBlockHeight, maxBlockHeight, random }));
+      blocks.forEach((block, index) => { block.index = index + 1; });
+    } else {
+    // Detail strategy: rings around the lamp, each cut into slices (more slices further out = finer detail there).
+    rings = findDetailStrategy(settings.detailStrategy).makeRings({ keepOutRadius, pictureRadiusMm, sectorCount, pegWidthMm: settings.pegWidthMm });
     const darkVotesNeeded = requiredDarkVotes(SUB_RAYS_PER_SECTOR, settings.shadowBias);
     const darkAt = (radius, angle) => isTargetDarkAt(target, ledPosition.xPx + radius * Math.cos(angle) * pixelsPerMm, ledPosition.yPx - radius * Math.sin(angle) * pixelsPerMm);
     for (const ring of rings) {
@@ -242,12 +248,13 @@ const standingBlocksEngine = {
         });
       }
     }
+    }
     if (!blocks.length) throw new Error('No blocks were needed. Is the dark part inside the keep-clear circle?');
 
     const scoring = { target, ledPosition, pixelsPerMm, ledHeight, shadowBias: settings.shadowBias };
     // Organic style: turn some boxes at random, but only if their shadow still fits about as well.
     let randomlyTurnedCount = 0;
-    if (settings.blockShape === 'box' && layout.randomTurnLimitDeg > 0) {
+    if (!isScattered && settings.blockShape === 'box' && layout.randomTurnLimitDeg > 0) {
       for (const block of blocks) if (random() < layout.randomTurnProbability && turnBlockAtRandom(block, layout.randomTurnLimitDeg, scoring, random)) randomlyTurnedCount++;
     }
     // Optional: let each box turn (within the limit) to the angle whose shadow best fits the picture.
@@ -262,7 +269,7 @@ const standingBlocksEngine = {
     const tallestBlock = Math.max(...blocks.map((block) => block.height));
 
     return {
-      engine: this, settings, ledPosition, pixelsPerMm, ledHeight, sectorCount, sectorAngle, keepOutRadius, angularBuckets, randomlyTurnedCount, rings, freeformFallbackCount,
+      engine: this, settings, ledPosition, pixelsPerMm, ledHeight, sectorCount, sectorAngle, keepOutRadius, angularBuckets, randomlyTurnedCount, rings, freeformFallbackCount, scatterSummary,
       blocks, chainedRunCount, turnedBlockCount, groundPlate, pictureRadiusMm, tallestBlock,
       target, targetWidthPx: target.widthPx, targetHeightPx: target.heightPx,
       minBlockHeightUsed: Math.min(...blocks.map((block) => block.height)),
@@ -360,7 +367,9 @@ const standingBlocksEngine = {
       { label: 'Shortest block', value: `${design.minBlockHeightUsed.toFixed(1)} mm` },
       { label: settings.blockShape === 'cylinder' ? 'Thinnest post' : 'Thinnest block', value: `${design.thinnestBlock.toFixed(1)} mm`, isWarning: design.thinnestBlock < THIN_BLOCK_WARNING_MM },
       { label: 'Obstacle shape', value: { cylinder: 'round posts', freeform: 'free-form (3D printed)', box: 'rectangular blocks' }[settings.blockShape] || settings.blockShape },
-      { label: 'Detail', value: `${findDetailStrategy(settings.detailStrategy).label}, ${design.rings.length} ring${design.rings.length > 1 ? 's' : ''}` },
+      design.scatterSummary
+        ? { label: 'Placement', value: `scattered: ${design.blocks.length} pegs, ${Math.round(design.scatterSummary.coverageAfterPlacement * 100)} % → ${Math.round(design.scatterSummary.finalCoverage * 100)} % covered after ${design.scatterSummary.learningSteps} learning steps` }
+        : { label: 'Detail', value: `${findDetailStrategy(settings.detailStrategy).label}, ${design.rings.length} ring${design.rings.length > 1 ? 's' : ''}` },
       ...(settings.blockShape === 'freeform' && design.freeformFallbackCount ? [{ label: 'Long shadows done with box chains', value: String(design.freeformFallbackCount) }] : []),
       { label: 'Layout style', value: `${findLayoutStyle(settings.blockLayoutStyle).label}${settings.blockLayoutStyle === 'organic' ? `, ${design.randomlyTurnedCount} turned at random` : ''}` },
       { label: 'Shadows split over several blocks', value: String(design.chainedRunCount) },
