@@ -308,11 +308,13 @@ function renderStats(design) {
 /** Formats a setting for the slider readout, e.g. "120 mm" or "0.45". */
 function formatSettingValue(field, value) {
   if (field.formatValue) return field.formatValue(Number(value));
+  if (field.type === 'select') return (field.options.find(([optionValue]) => optionValue === value) || [value, String(value)])[1];
   const decimals = field.step >= 1 ? 0 : field.step >= 0.1 ? 1 : 2;
   return `${Number(value).toFixed(decimals)}${field.unit ? ` ${field.unit}` : ''}`;
 }
 const findField = (key) => SETTINGS_SCHEMA.find((candidate) => candidate.key === key);
 function renderSliders() {
+  if (typeof renderLearningOptions === 'function' && !learning.isRunning) renderLearningOptions();
   const panelFields = SETTINGS_SCHEMA.filter((field) => (field.slider || field.panel) && isFieldForEngine(field, state.settings.engineId));
   elements.sliders.innerHTML = panelFields.map((field) => {
     if (field.type === 'check') return `<label class="slider slider-check"><input type="checkbox" id="slider-${field.key}" data-key="${field.key}" ${state.settings[field.key] ? 'checked' : ''}><span>${field.label}</span></label>`;
@@ -324,6 +326,7 @@ function renderSliders() {
   }).join('');
 }
 function syncSliderToSetting(key) {
+  if (typeof renderLearningOptions === 'function' && !learning.isRunning) renderLearningOptions();
   const field = findField(key);
   const slider = document.getElementById(`slider-${key}`);
   if (!field || !slider) return;

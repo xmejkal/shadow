@@ -48,7 +48,7 @@ const SETTINGS_SCHEMA = [
   { group: 'Picture', key: 'wallImageWidthMm', slider: [100, 1200], label: 'Picture width on the surface', unit: 'mm', min: 50, max: 3000, step: 10 },
   { group: 'Picture', key: 'darknessThreshold', affectsPicture: true, slider: [0.1, 0.9], label: 'Dark threshold', hint: '0 to 1; darker than this becomes shadow', min: 0.05, max: 0.95, step: 0.05 },
   { group: 'Picture', key: 'shadowBias', slider: [0, 1], label: 'Missing vs. extra shadow', hint: '0 = never extra shadow, 1 = never missing shadow', min: 0, max: 1, step: 0.05,
-    formatValue: (value) => (value < 0.35 ? 'avoid extra' : value > 0.65 ? 'avoid missing' : 'balanced') },
+    formatValue: (value) => `${value < 0.35 ? 'avoid extra' : value > 0.65 ? 'avoid missing' : 'balanced'} ${value.toFixed(2)}` },
   { group: 'Picture', key: 'invertImage', affectsPicture: true, panel: true, type: 'check', label: 'Invert (light parts become shadow)' },
   { group: 'Photo cleanup', key: 'autoThreshold', affectsPicture: true, panel: true, type: 'check', label: 'Pick the dark threshold automatically' },
   { group: 'Photo cleanup', key: 'lightingCorrectionPx', affectsPicture: true, slider: [0, 150], label: 'Even out lighting', hint: 'for photos: removes shading across the paper (0 = off)', unit: 'px', min: 0, max: 300, step: 5 },

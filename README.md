@@ -20,6 +20,7 @@ Also included:
 - **Try on every test picture.** Runs the current settings on all of them and scores each.
 - **Suggested versions.** Ten ready-made setups previewed with your picture; the best match is marked.
 - **Saved setups.** Name and save combinations of settings in the browser; export or import them as JSON.
+- **Self-learning.** Searches for the settings that work best across chosen test pictures, with settings you can lock. The search method is a swappable strategy (`js/learning-strategies.js`): genetic algorithm, (1+λ) evolution strategy, random search as a baseline. It shows a live score chart and a top-5 table with Use and Save buttons.
 - **Blocks options:** rectangular blocks or round posts, block thickness, and a turn limit. With a turn limit, each block may turn away from the lamp if its shadow then fits its own slice of the picture clearly better.
 
 Everything runs in the browser. There is no build step and no server code.
@@ -64,6 +65,18 @@ The shadow simulation in `app.js` doesn't depend on the engine. It shoots rays f
 
 Settings live in `SETTINGS_SCHEMA` in `js/shared.js`. A field with `engines: [...]` only shows for those engines.
 
+### Learning strategy interface
+
+```js
+{ id, label, description,
+  create({ dimensionCount, populationSize, seeds, random }) -> {
+    ask(),                 // -> genomes to try next (arrays of numbers in [0, 1))
+    tell(genomes, scores)  // scores for those genomes, higher is better
+  } }
+```
+
+`learning.js` maps each genome to settings: numeric sliders map to their slider range and step, dropdowns map to an option. Each setup is scored as its average match over the chosen pictures, minus 0.02 per warning (optional). Plug in CMA-ES, Bayesian optimisation and so on by adding to `LEARNING_STRATEGIES`.
+
 ### Ideas for next engines
 
 - Dome shade (sphere around the LED instead of a tube)
@@ -79,6 +92,8 @@ js/shared.js                  shared constants, settings schema, TriangleBuffer 
 js/picture-cleanup.js         photo / drawing -> black-and-white "wanted shadow" mask
 js/test-pictures.js           built-in test pictures, drawn in code
 js/presets.js                 the ten suggested versions
+js/learning-strategies.js     learning strategies (ask/tell interface on genomes in [0, 1))
+js/learning.js                self-learning runner and UI
 js/engines/*.js               one file per engine
 js/app.js                     UI, simulation, 3D view (three.js), STL and zip export
 tests/smoke-test.js           headless check: loads the page, runs both engines, checks the output

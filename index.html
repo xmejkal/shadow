@@ -52,6 +52,23 @@ header p{margin:8px 0 0;color:var(--muted);max-width:70ch}
 #savedSetups li span{flex:1;font-size:14px;overflow-wrap:anywhere}
 #savedSetups li small{display:block;color:var(--muted);font-size:13px}
 #savedSetups li.empty{color:var(--muted);font-size:14px}
+.learning-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+.learning summary{font:600 15px Archivo,Inter,sans-serif;cursor:pointer;min-height:32px}
+.check-list{max-height:260px;overflow-y:auto;padding-right:4px}
+.check-list .check{margin:2px 0;min-height:28px}
+.check-list small{color:var(--muted)}
+.slider.light{color:var(--ink)}
+.chart-fig{min-height:200px;margin-top:14px;background:transparent}
+#learning-chart text{font:12px Inter,sans-serif;fill:var(--muted)}
+#learning-chart .grid{stroke:var(--line)}
+#learning-chart polyline{fill:none;stroke-width:2.5}
+#learning-chart .best{stroke:var(--accent)}
+#learning-chart .average{stroke:var(--muted);stroke-dasharray:4 3}
+#learning-leaderboard table{border-collapse:collapse;font-size:14px;margin-top:10px;min-width:100%}
+#learning-leaderboard th,#learning-leaderboard td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+#learning-leaderboard th:first-child,#learning-leaderboard td:first-child{text-align:left}
+#learning-leaderboard tr.current td{color:var(--muted)}
+@media(max-width:900px){.learning-grid{grid-template-columns:minmax(0,1fr)}}
 .presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
 .preset{position:relative;display:grid;gap:3px;align-content:start;text-align:left;padding:8px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;font:14px/1.35 Inter,sans-serif;min-height:44px}
 .preset:hover{border-color:var(--accent)}
@@ -91,7 +108,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
 .stats dd.bad{color:var(--warn)}
 .below{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;margin-top:20px}
 .fig{position:relative;min-height:340px;border-radius:10px;overflow:hidden;background:light-dark(#e9e5dd,#111317)}
-.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+.fig>canvas,.fig>svg{position:absolute;inset:0;width:100%;height:100%}
 #unrolled{image-rendering:pixelated;object-fit:fill}
 .note{font-size:14px;color:var(--muted);margin:8px 0 0}
 .limits{max-width:80ch}
@@ -159,6 +176,26 @@ code{font-size:14px;overflow-wrap:anywhere}
     <div class="presets" id="pictureTestGallery"></div>
   </section>
 
+  <section class="card learning" style="margin-top:20px" aria-label="Self-learning">
+    <h2>Self-learning: find the best settings</h2>
+    <p class="note" style="margin:0 0 12px">Tries many setups for the <b id="learning-engineName"></b> on the test pictures you tick, and keeps the ones whose shadows match best. Unticked settings stay locked at their current values. The picture cleanup settings are never changed.</p>
+    <div class="learning-grid">
+      <div>
+        <div class="row"><label for="learning-strategySelect">Learning strategy<small id="learning-strategyDescription"></small></label><select id="learning-strategySelect"></select></div>
+        <label class="slider light"><span>Generations<output id="learning-generations-output">15</output></span><input type="range" id="learning-generations" min="3" max="60" step="1" value="15"></label>
+        <label class="slider light"><span>Setups per generation<output id="learning-population-output">12</output></span><input type="range" id="learning-population" min="4" max="40" step="1" value="12"></label>
+        <label class="check"><input type="checkbox" id="learning-penaliseWarnings" checked>Penalise warnings (fragile, too big, too blurry…)</label>
+        <div class="btns"><button type="button" class="btn primary" id="learning-startButton">Start learning</button><button type="button" class="btn" id="learning-stopButton" disabled>Stop</button></div>
+        <p class="status" id="learning-progress" role="status"></p>
+      </div>
+      <details open><summary>Settings it may change</summary><div id="learning-parameters" class="check-list"></div></details>
+      <details open><summary>Pictures to learn on</summary><div id="learning-pictures" class="check-list"></div></details>
+    </div>
+    <div class="fig chart-fig"><svg id="learning-chart" role="img" aria-label="Score per generation"></svg></div>
+    <div class="legend" style="color:var(--muted)"><span><i style="background:var(--accent)"></i>best so far</span><span><i style="background:var(--muted)"></i>average of each generation</span></div>
+    <div class="scroll" id="learning-leaderboard"></div>
+  </section>
+
   <section class="card" style="margin-top:20px" aria-label="Result summary">
     <h2>The result</h2>
     <dl class="stats" id="stats"></dl>
@@ -194,5 +231,7 @@ code{font-size:14px;overflow-wrap:anywhere}
 <script src="js/test-pictures.js"></script>
 <script src="js/presets.js"></script>
 <script src="js/app.js"></script>
+<script src="js/learning-strategies.js"></script>
+<script src="js/learning.js"></script>
 </body>
 </html>
