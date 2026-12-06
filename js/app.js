@@ -200,7 +200,7 @@ function renderTestPictureSelect() {
   elements.testPictureSelect.innerHTML = '<option value="">Test pictures…</option>' + groups.map((group) =>
     `<optgroup label="${group}">${TEST_PICTURES.filter((picture) => picture.group === group).map((picture) => `<option value="${picture.id}">${picture.name}</option>`).join('')}</optgroup>`).join('');
 }
-function requestSliderResort() { state.resortSlidersPending = true; state.sliderOrder = null; state.settingImpacts = null; }
+function requestSliderResort() { state.resortSlidersPending = true; state.sliderOrder = null; state.settingImpacts = null; if (typeof resetPreviewTools === 'function') resetPreviewTools(); }
 function loadTestPicture(pictureId) {
   requestSliderResort();
   const picture = TEST_PICTURES.find((candidate) => candidate.id === pictureId);
@@ -285,7 +285,7 @@ function regenerate() {
       const engine = findEngine(state.settings.engineId);
       const design = engine.plan(state.settings, state.target, state.ledPosition);
       state.design = design;
-      state.simulation = simulateShadow(design, state.target);
+      state.simulation = simulateShadow(design, state.target, false, typeof fullSimulationLongSide === 'function' ? fullSimulationLongSide() : 0);
       state.triangles = engine.buildTriangles(design);
       engine.drawMap(design, elements.unrolled);
       elements.mapTitle.textContent = engine.mapInfo.title;
@@ -300,6 +300,7 @@ function regenerate() {
       setStatus(`Done: ${(state.triangles.length / 9).toLocaleString()} triangles.${islandHint}`);
       schedulePresetPreviews();
       scheduleImpactMeasurement();
+      if (typeof recordSettingsHistory === 'function') recordSettingsHistory();
     } catch (error) {
       state.design = null; state.simulation = null; state.triangles = null;
       drawWall(); renderStats(null);
@@ -664,6 +665,9 @@ function setView(view) {
     original: '<span>The picture as loaded, before cleanup. Compare with "Wanted shadow" while using the photo cleanup sliders.</span>',
     shadow: '<span>What the surface would show with this design and LED size. Drag the sliders below to play.</span>',
     diff: `<span><i style="background:rgb(${MISSING_SHADOW_RGB})"></i>shadow missing</span><span><i style="background:rgb(${EXTRA_SHADOW_RGB})"></i>extra shadow</span>`,
+    daylight: `<span>The piece with the lamp off, in soft daylight.</span>` +
+      `<label class="inline-control">Sun from <input type="range" id="daylightAngle" min="0" max="355" step="5" value="${daylightView.sunAngleDeg}" aria-label="Direction of the daylight"></label>` +
+      `<label class="inline-control"><input type="checkbox" id="daylightTilt" ${daylightView.isTilted ? 'checked' : ''}> Tilted view</label>`,
   };
   elements.wallLegend.innerHTML = legends[view];
   drawWall();
@@ -673,6 +677,11 @@ function drawWall() {
   context.fillStyle = `rgb(${WALL_LIT_RGB})`; context.fillRect(0, 0, canvas.width, canvas.height);
   if (!state.target) return;
   const { target, simulation, design } = state;
+  if (state.view === 'daylight') {
+    drawDaylightView(context, canvas);
+    updateDockStatus();
+    return; // the lamp is off: no LED marker or engine overlays
+  }
   if (state.view === 'original' && state.sourceCanvas) {
     context.drawImage(state.sourceCanvas, 0, 0, canvas.width, canvas.height);
   } else if (state.view === 'target' || state.view === 'original' || !simulation) {
@@ -712,46 +721,116 @@ function drawWall() {
   if (design) design.engine.drawWallOverlay(design, context, markerScale, state.view);
   context.fillStyle = '#ffb54a'; context.strokeStyle = '#1b1300'; context.lineWidth = 2 * markerScale;
   context.beginPath(); context.arc(xPx, yPx, 7 * markerScale, 0, 2 * Math.PI); context.fill(); context.stroke();
-  updateFloatingPreview();
+  updateDockStatus();
 }
 
-/* ---------- Floating preview: keeps the wall view in sight while scrolling the rest of the page ---------- */
-const FLOATING_PREVIEW_WIDTH_PX = { small: 340, large: 620 };
-const VIEW_NAMES = { original: 'Original photo', target: 'Wanted shadow', shadow: 'Simulated shadow', diff: 'Differences' };
-const floatingPreview = { isMainPreviewVisible: true, isHiddenByUser: false, isLarge: false };
-function updateFloatingPreview() {
-  const pip = document.getElementById('pip');
-  if (!pip) return;
-  const shouldShow = !floatingPreview.isMainPreviewVisible && !floatingPreview.isHiddenByUser;
-  pip.hidden = !shouldShow;
-  document.getElementById('pipShowButton').hidden = floatingPreview.isMainPreviewVisible || !floatingPreview.isHiddenByUser;
-  if (!shouldShow) return;
-  const source = elements.wallCanvas, pipCanvas = document.getElementById('pipCanvas');
-  const targetWidth = Math.round((floatingPreview.isLarge ? FLOATING_PREVIEW_WIDTH_PX.large : FLOATING_PREVIEW_WIDTH_PX.small) * Math.min(2, window.devicePixelRatio || 1));
-  pipCanvas.width = targetWidth; pipCanvas.height = Math.round(targetWidth * source.height / source.width);
-  pipCanvas.getContext('2d').drawImage(source, 0, 0, pipCanvas.width, pipCanvas.height);
-  const match = state.lastComparison ? ` · match ${Math.round(state.lastComparison.match * 100)} %` : '';
-  document.getElementById('pipLabel').textContent = `${VIEW_NAMES[state.view] || ''}${match}`;
+
+/* ---------- "Lamp off" view: the printed piece itself in soft daylight (three.js, rendered offscreen) ---------- */
+const DAYLIGHT_SUN_ELEVATION_DEG = 32;
+const DAYLIGHT_TILT_ELEVATION_DEG = 38;      // camera elevation for the tilted view
+const DAYLIGHT_SHADOW_MAP_SIZE = 2048;
+const DAYLIGHT_GROUND_COLOUR = 0xf1e6d3;
+const daylightView = { sunAngleDeg: 135, isTilted: true, renderer: null, renderedKey: null, renderedCanvas: null };
+
+function drawDaylightView(context, canvas) {
+  const { design, triangles } = state;
+  const message = (text) => {
+    context.fillStyle = '#6b665e'; context.font = `${Math.round(canvas.width / 40)}px Inter, sans-serif`; context.textAlign = 'center';
+    context.fillText(text, canvas.width / 2, canvas.height / 2);
+  };
+  if (typeof THREE === 'undefined') { message('The 3D library did not load, so this view is not available.'); return; }
+  if (!design || !triangles) {
+    if (daylightView.renderedCanvas) context.drawImage(daylightView.renderedCanvas, 0, 0, canvas.width, canvas.height);
+    else message('Release the slider to see the piece.');
+    return;
+  }
+  const renderKey = [triangles.length, triangles[0], triangles[triangles.length - 1], daylightView.sunAngleDeg, daylightView.isTilted, canvas.width, canvas.height].join('|');
+  if (daylightView.renderedKey !== renderKey) {
+    daylightView.renderedCanvas = renderDaylightScene(design, triangles, canvas.width, canvas.height);
+    daylightView.renderedKey = renderKey;
+  }
+  context.drawImage(daylightView.renderedCanvas, 0, 0, canvas.width, canvas.height);
 }
-function initFloatingPreview() {
-  const wallPanel = document.querySelector('.wall');
-  const wallVisibilityObserver = new IntersectionObserver(([entry]) => {
-    floatingPreview.isMainPreviewVisible = entry.intersectionRatio > 0.25;
-    updateFloatingPreview();
-  }, { threshold: [0, 0.25, 0.5] });
-  wallVisibilityObserver.observe(wallPanel);
-  document.getElementById('pipCanvas').addEventListener('click', () => wallPanel.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-  document.getElementById('pipHideButton').addEventListener('click', () => { floatingPreview.isHiddenByUser = true; updateFloatingPreview(); });
-  document.getElementById('pipShowButton').addEventListener('click', () => { floatingPreview.isHiddenByUser = false; updateFloatingPreview(); });
-  document.getElementById('pipSizeButton').addEventListener('click', (event) => {
-    floatingPreview.isLarge = !floatingPreview.isLarge;
-    document.getElementById('pip').classList.toggle('large', floatingPreview.isLarge);
-    event.target.textContent = floatingPreview.isLarge ? 'Smaller' : 'Larger';
-    updateFloatingPreview();
-  });
+
+/** Renders the mesh on its surface with a low sun casting soft shadows. Seen from straight above (lined up with the picture) or tilted. */
+function renderDaylightScene(design, triangles, width, height) {
+  if (!daylightView.renderer) {
+    daylightView.renderer = new THREE.WebGLRenderer({ canvas: document.createElement('canvas'), antialias: true, preserveDrawingBuffer: true });
+    daylightView.renderer.shadowMap.enabled = true;
+    daylightView.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    daylightView.renderer.setPixelRatio(1);
+  }
+  const renderer = daylightView.renderer;
+  renderer.setSize(width, height, false);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(DAYLIGHT_GROUND_COLOUR);
+
+  // Picture area in mm, relative to the lamp axis (x right, y up), so the top view lines up with the wall canvas.
+  const left = -design.ledPosition.xPx / design.pixelsPerMm, right = (state.target.widthPx - design.ledPosition.xPx) / design.pixelsPerMm;
+  const top = design.ledPosition.yPx / design.pixelsPerMm, bottom = -(state.target.heightPx - design.ledPosition.yPx) / design.pixelsPerMm;
+  const sceneRadius = Math.max(Math.hypot(left, top), Math.hypot(right, bottom), Math.hypot(left, bottom), Math.hypot(right, top));
+  const groundZ = design.groundPlaneZ ?? 0;
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(triangles, 3));
+  geometry.computeVertexNormals();
+  const piece = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: design.engine.meshColor, roughness: 0.75, metalness: 0, side: THREE.DoubleSide }));
+  piece.castShadow = true; piece.receiveShadow = true;
+  scene.add(piece);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(sceneRadius * 6, sceneRadius * 6), new THREE.MeshStandardMaterial({ color: DAYLIGHT_GROUND_COLOUR, roughness: 1 }));
+  ground.position.z = groundZ - 0.05; ground.receiveShadow = true;
+  scene.add(ground);
+
+  scene.add(new THREE.HemisphereLight(0xfff6e8, 0x8a8070, 0.65));
+  const sun = new THREE.DirectionalLight(0xfff1dc, 0.95);
+  const azimuth = daylightView.sunAngleDeg * Math.PI / 180, elevation = DAYLIGHT_SUN_ELEVATION_DEG * Math.PI / 180;
+  const sunDistance = sceneRadius * 3 + design.totalHeightMm * 2;
+  sun.position.set(Math.cos(azimuth) * Math.cos(elevation) * sunDistance, Math.sin(azimuth) * Math.cos(elevation) * sunDistance, Math.sin(elevation) * sunDistance);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(DAYLIGHT_SHADOW_MAP_SIZE, DAYLIGHT_SHADOW_MAP_SIZE);
+  Object.assign(sun.shadow.camera, { left: -sceneRadius * 1.2, right: sceneRadius * 1.2, top: sceneRadius * 1.2, bottom: -sceneRadius * 1.2, near: 1, far: sunDistance * 2.5 });
+  sun.shadow.bias = -0.0004;
+  scene.add(sun); scene.add(sun.target);
+
+  let camera;
+  const cameraDistance = sceneRadius * 4 + design.totalHeightMm * 4;
+  if (daylightView.isTilted) {
+    camera = new THREE.PerspectiveCamera(30, width / height, 1, cameraDistance * 4);
+    const tilt = DAYLIGHT_TILT_ELEVATION_DEG * Math.PI / 180, viewDistance = sceneRadius * 2.6;
+    camera.up.set(0, 0, 1);
+    camera.position.set((left + right) / 2, (top + bottom) / 2 - Math.cos(tilt) * viewDistance, Math.sin(tilt) * viewDistance);
+    camera.lookAt((left + right) / 2, (top + bottom) / 2, 0);
+  } else {
+    camera = new THREE.OrthographicCamera(left, right, top, bottom, 1, cameraDistance * 2);
+    camera.position.set(0, 0, cameraDistance);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(0, 0, 0);
+  }
+  renderer.render(scene, camera);
+  geometry.dispose(); piece.material.dispose(); ground.geometry.dispose(); ground.material.dispose(); sun.shadow.map && sun.shadow.map.dispose();
+  const snapshot = document.createElement('canvas');
+  snapshot.width = width; snapshot.height = height;
+  snapshot.getContext('2d').drawImage(renderer.domElement, 0, 0);
+  return snapshot;
 }
+
+/* ---------- Pinned preview: the picture stays docked at the top while the settings scroll under it ---------- */
+const VIEW_NAMES = { original: 'Original photo', target: 'Wanted shadow', shadow: 'Simulated shadow', diff: 'Differences', daylight: 'Lamp off' };
+/** Shows the current match score next to the view tabs, so it stays visible while docked. */
+function updateDockStatus() {
+  const label = document.getElementById('dockMatch');
+  if (label) label.textContent = state.lastComparison ? `Match ${Math.round(state.lastComparison.match * 100)} %` : '';
+}
+/** Adds `is-stuck` to the dock once the page scrolls past its top, which makes the picture a little smaller. */
+function initPreviewDock() {
+  const dock = document.getElementById('previewDock'), sentinel = document.getElementById('dockSentinel');
+  const dockObserver = new IntersectionObserver(([entry]) => dock.classList.toggle('is-stuck', !entry.isIntersecting));
+  dockObserver.observe(sentinel);
+}
+
 function placeLedFromPointer(event) {
   if (!state.target) return;
+  if (typeof previewZoom !== 'undefined' && previewZoom.suppressNextClick) { previewZoom.suppressNextClick = false; return; } // that was a pan, not a click
   const rect = elements.wallCanvas.getBoundingClientRect();
   state.ledPosition = {
     xPx: (event.clientX - rect.left) / rect.width * elements.wallCanvas.width,
@@ -840,6 +919,8 @@ function updateDownloadButton() {
   const canDownload = Boolean(state.downloads && state.triangles && typeof JSZip !== 'undefined');
   elements.downloadButton.hidden = !state.downloads;
   elements.downloadButton.disabled = !canDownload;
+  const toolbarDownload = document.getElementById('toolbarDownloadButton');
+  if (toolbarDownload) { toolbarDownload.hidden = !state.downloads; toolbarDownload.disabled = !canDownload; }
 }
 async function downloadStl() {
   if (!state.triangles || !state.downloads) return;
@@ -898,9 +979,15 @@ elements.wallCanvas.addEventListener('keydown', nudgeLed);
 elements.wallCanvas.addEventListener('dragover', (event) => event.preventDefault());
 elements.wallCanvas.addEventListener('drop', (event) => { event.preventDefault(); const file = event.dataTransfer.files[0]; if (file) loadImageFile(file); });
 elements.downloadButton.addEventListener('click', downloadStl);
+elements.wallLegend.addEventListener('input', (event) => {
+  if (event.target.id === 'daylightAngle') { daylightView.sunAngleDeg = Number(event.target.value); drawWall(); }
+});
+elements.wallLegend.addEventListener('change', (event) => {
+  if (event.target.id === 'daylightTilt') { daylightView.isTilted = event.target.checked; drawWall(); }
+});
 document.getElementById('photoCleanupButton').addEventListener('click', applyPhotoCleanup);
 initViewer();
-initFloatingPreview();
+initPreviewDock();
 setView('target');
 loadTestPicture('bird');
 

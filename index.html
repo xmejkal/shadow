@@ -70,14 +70,6 @@ header p{margin:8px 0 0;color:var(--muted);max-width:70ch}
 #learning-leaderboard th:first-child,#learning-leaderboard td:first-child{text-align:left}
 #learning-leaderboard tr.current td{color:var(--muted)}
 @media(max-width:900px){.learning-grid{grid-template-columns:minmax(0,1fr)}}
-.pip{position:fixed;top:12px;right:12px;z-index:50;width:min(340px,42vw);background:#24262b;border-radius:12px;padding:6px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
-.pip.large{width:min(620px,62vw)}
-.pip canvas{display:block;width:100%;height:auto;border-radius:7px;cursor:pointer;background:var(--plaster)}
-.pip-bar{display:flex;gap:6px;align-items:center;padding:6px 2px 0;color:#d9d6cf;font-size:13px}
-.pip-bar span{flex:1}
-.pip-bar button,.pip-show{font:600 13px Inter,sans-serif;background:#3a3d44;color:#ece9e3;border:0;border-radius:8px;padding:6px 10px;min-height:32px;cursor:pointer}
-.pip-show{position:fixed;top:12px;right:12px;z-index:50;box-shadow:0 6px 18px rgba(0,0,0,.3)}
-@media(max-width:600px){.pip,.pip.large{top:auto;bottom:10px;right:10px;width:min(260px,62vw)}.pip-show{top:auto;bottom:10px}}
 .mode-switch{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:3px;gap:3px}
 .mode-switch button{flex:1;border:0;background:transparent;color:var(--ink);font:600 14px Inter,sans-serif;border-radius:999px;min-height:38px;cursor:pointer}
 .mode-switch button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
@@ -97,6 +89,37 @@ details.collapsible[open]>summary::after{content:'Hide'}
 .impact i{display:block;height:100%;width:0;background:#ffb54a;opacity:.85;transition:width .3s}
 .sliders-footer{grid-column:1/-1;display:flex;gap:12px;align-items:center;flex-wrap:wrap;color:#bdbab3;font-size:13px;padding-top:4px}
 .sliders-footer .link-button{color:#ffb54a}
+#dockSentinel{height:1px}
+.canvas-frame{width:fit-content;max-width:100%;margin:0 auto;overflow:hidden;border-radius:6px;touch-action:pan-y;position:relative}
+.canvas-frame canvas{transform-origin:0 0;border-radius:0!important}
+.canvas-frame.is-zoomed{touch-action:none;cursor:grab}
+.canvas-frame.is-zoomed:active{cursor:grabbing}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:8px;color:#d9d6cf}
+.toolbar button,.toolbar-button{position:relative;display:inline-flex;align-items:center;gap:6px;background:#30333a;color:#ece9e3;border:0;border-radius:8px;padding:6px 10px;min-height:38px;font:600 13px Inter,sans-serif;cursor:pointer}
+.toolbar button:hover,.toolbar-button:hover{background:#3d414a}
+.toolbar button:disabled{opacity:.4;cursor:default}
+.toolbar-button input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.toolbar-gap{width:10px}
+.zoom-level{min-width:52px;text-align:center;font:600 13px Inter,sans-serif}
+@media(max-width:600px){
+  .toolbar span:not(.zoom-level):not(.toolbar-gap){display:none}.toolbar-gap{width:0}
+  .toolbar{gap:2px;flex-wrap:nowrap;overflow-x:auto}
+  .toolbar button,.toolbar-button{padding:6px 8px;min-height:36px}
+  .preview-dock .tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .preview-dock .tabs button{flex:none}
+  .preview-dock.is-stuck .legend{display:none}
+  .preview-dock .wall{padding:8px}
+}
+.preview-dock{position:sticky;top:0;z-index:40;background:var(--bg);padding:8px 0 10px;margin-bottom:12px}
+.preview-dock .wall{padding:10px 12px}
+.preview-dock .tabs{align-items:center;margin-bottom:8px}
+.dock-match{margin-left:auto;color:#ffb54a;font:600 15px Inter,sans-serif;white-space:nowrap}
+.preview-dock canvas{width:auto;max-width:100%;max-height:min(58vh,620px);margin:0 auto;transition:max-height .25s ease}
+.preview-dock.is-stuck{box-shadow:0 10px 24px -14px rgba(0,0,0,.45)}
+.preview-dock.is-stuck canvas{max-height:34vh}
+.preview-dock.is-stuck .tabs button{min-height:34px;padding:5px 12px}
+.live-controls{padding:14px}
+@media(max-width:600px){.preview-dock.is-stuck canvas{max-height:26vh}.dock-match{width:100%;margin-left:0}}
 .presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
 .preset{position:relative;display:grid;gap:3px;align-content:start;text-align:left;padding:8px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;font:14px/1.35 Inter,sans-serif;min-height:44px}
 .preset:hover{border-color:var(--accent)}
@@ -107,6 +130,9 @@ details.collapsible[open]>summary::after{content:'Hide'}
 .preset-facts{font-weight:600;font-size:13px}
 .preset-facts.bad{color:var(--warn);font-weight:500}
 .preset-badge{position:absolute;top:14px;left:14px;background:var(--accent);color:var(--accent-ink);font:600 12px Inter,sans-serif;padding:3px 8px;border-radius:999px}
+.inline-control{display:inline-flex;align-items:center;gap:8px;color:#d9d6cf;font-size:13px}
+.inline-control input[type=range]{width:140px;accent-color:#ffb54a;min-height:32px}
+.inline-control input[type=checkbox]{width:18px;height:18px;accent-color:#ffb54a}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:#bdbab3;margin:6px 2px 0}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .controls{display:grid;gap:14px}
@@ -142,7 +168,6 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
 .limits{max-width:80ch}
 .limits li{margin:6px 0}
 code{font-size:14px;overflow-wrap:anywhere}
-@media(min-width:901px){.main>section{position:sticky;top:12px}}
 @media(max-width:900px){.main,.below{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -154,20 +179,39 @@ code{font-size:14px;overflow-wrap:anywhere}
 </header>
 
 <main class="band wrap" style="padding-top:12px">
-  <div class="main">
-    <section aria-label="Wall preview">
-      <div class="wall">
+  <div id="dockSentinel" aria-hidden="true"></div>
+  <div class="preview-dock" id="previewDock" aria-label="Picture preview">
+    <div class="wall">
         <div class="tabs" role="group" aria-label="Wall view">
           <button type="button" data-view="original" aria-pressed="false">Original photo</button>
           <button type="button" data-view="target" aria-pressed="true">Wanted shadow</button>
           <button type="button" data-view="shadow" aria-pressed="false">Simulated shadow</button>
           <button type="button" data-view="diff" aria-pressed="false">Differences</button>
+          <button type="button" data-view="daylight" aria-pressed="false">Lamp off</button>
+          <span class="dock-match" id="dockMatch" aria-live="polite"></span>
         </div>
-        <canvas id="wallCanvas" width="800" height="600" tabindex="0" aria-label="Wall. Click to place the LED; arrow keys nudge it."></canvas>
-        <p class="hint" id="wallHint">Click on the picture to place the LED. Arrow keys nudge it (Shift for bigger steps).</p>
+        <div class="canvas-frame" id="canvasFrame"><canvas id="wallCanvas" width="800" height="600" tabindex="0" aria-label="Wall. Click to place the LED; arrow keys nudge it."></canvas></div>
+        <div class="toolbar" role="toolbar" aria-label="Preview tools">
+          <button type="button" id="undoButton" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg><span>Undo</span></button>
+          <button type="button" id="redoButton" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg><span>Redo</span></button>
+          <span class="toolbar-gap"></span>
+          <button type="button" id="zoomOutButton" title="Zoom out" aria-label="Zoom out"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M20 20l-4-4"/></svg></button>
+          <span class="zoom-level" id="zoomLevel">100 %</span>
+          <button type="button" id="zoomInButton" title="Zoom in (or Ctrl + scroll, or pinch)" aria-label="Zoom in"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M11 8v6M20 20l-4-4"/></svg></button>
+          <button type="button" id="zoomFitButton" title="Fit the whole picture" aria-label="Fit whole picture"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Fit</span></button>
+          <span class="toolbar-gap"></span>
+          <label class="toolbar-button" title="Load a picture" aria-label="Load a picture"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-9 8"/></svg><span>Load</span><input type="file" id="toolbarLoadInput" accept="image/*,.svg"></label>
+          <button type="button" id="quickSaveButton" title="Save these settings as a setup" aria-label="Save setup"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h8V3M8 21v-7h8v7"/></svg><span>Save</span></button>
+          <button type="button" id="toolbarDownloadButton" title="Download the STL and files" aria-label="Download STL" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>STL</span></button>
+        </div>
         <div class="legend" id="wallLegend"></div>
-        <div class="sliders" id="sliders" aria-label="Live settings"></div>
-      </div>
+    </div>
+  </div>
+
+  <div class="main">
+    <section class="wall live-controls" aria-label="Live settings">
+      <p class="hint" id="wallHint" style="margin-top:0">Click on the picture to place the LED; arrow keys nudge it. Zoom with the buttons, Ctrl + scroll or a pinch, and drag to move around. Drag a slider and watch the picture above.</p>
+      <div class="sliders" id="sliders" aria-label="Live settings"></div>
     </section>
 
     <aside class="card controls" aria-label="Settings">
@@ -254,11 +298,7 @@ code{font-size:14px;overflow-wrap:anywhere}
   </details>
 </main>
 
-<div class="pip" id="pip" hidden aria-label="Floating shadow preview">
-  <canvas id="pipCanvas" width="320" height="214" title="Back to the main preview"></canvas>
-  <div class="pip-bar"><span id="pipLabel"></span><button type="button" id="pipSizeButton">Larger</button><button type="button" id="pipHideButton" aria-label="Hide floating preview">Hide</button></div>
-</div>
-<button type="button" class="pip-show" id="pipShowButton" hidden>Show preview</button>
+
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -270,6 +310,7 @@ code{font-size:14px;overflow-wrap:anywhere}
 <script src="js/test-pictures.js"></script>
 <script src="js/presets.js"></script>
 <script src="js/app.js"></script>
+<script src="js/preview-tools.js"></script>
 <script src="js/learning-strategies.js"></script>
 <script src="js/learning.js"></script>
 </body>

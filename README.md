@@ -21,6 +21,8 @@ Also included:
 - **Suggested versions.** Ten ready-made setups previewed with your picture; the best match is marked.
 - **Saved setups.** Name and save combinations of settings in the browser; export or import them as JSON.
 - **Self-learning.** Searches for the settings that work best across chosen test pictures, with settings you can lock. The search method is a swappable strategy (`js/learning-strategies.js`): genetic algorithm, (1+λ) evolution strategy, random search as a baseline. It shows a live score chart and a top-5 table with Use and Save buttons.
+- **Pinned preview** that stays at the top while the settings scroll underneath, with **zoom and pan** (buttons, Ctrl + scroll, pinch, drag) and a toolbar: undo/redo (Ctrl+Z), zoom, fit, load picture, quick save, download STL.
+- **Lamp off view.** The printed piece in soft daylight (three.js with shadows), tilted or straight from above, with an adjustable sun direction: how it looks on a shelf during the day.
 - **Simple / All settings.** Simple shows only the essentials; All shows every setting in folding groups. The sliders under the preview are sorted by measured impact: each setting is nudged ±20 % and the change in shadow is shown as an orange bar.
 - **Layout styles for the blocks** (swappable strategy): *Regular rings*, the most exact; or *Organic*, which uses uneven slices, mixed block sizes and heights, long shadows split over several blocks, and random turns only where the fit allows. It has randomness and pattern-number sliders. Across the 19 test pictures: regular 85 %, organic at 0.6 randomness 84 %.
 - **Blocks options:** rectangular blocks or round posts, block thickness, and a turn limit. With a turn limit, each block may turn away from the lamp if its shadow then fits its own slice of the picture clearly better.
@@ -94,6 +96,7 @@ js/shared.js                  shared constants, settings schema, TriangleBuffer 
 js/picture-cleanup.js         photo / drawing -> black-and-white "wanted shadow" mask
 js/test-pictures.js           built-in test pictures, drawn in code
 js/presets.js                 the ten suggested versions
+js/preview-tools.js           zoom/pan on the pinned preview, toolbar, undo/redo history
 js/learning-strategies.js     learning strategies (ask/tell interface on genomes in [0, 1))
 js/learning.js                self-learning runner and UI
 js/engines/*.js               one file per engine
