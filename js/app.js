@@ -296,7 +296,7 @@ function renderStats(design) {
   if (!design) { elements.stats.innerHTML = ''; return; }
   const triangleCount = state.triangles ? state.triangles.length / 9 : null;
   const rows = [
-    ...(state.simulation ? describeShadowComparison(compareShadowWithPicture(state.simulation, state.target)) : []),
+    ...(state.simulation ? describeShadowComparison(state.lastComparison = compareShadowWithPicture(state.simulation, state.target)) : []),
     ...design.engine.summarize(design),
     { label: 'Triangles', value: triangleCount === null ? 'updating…' : triangleCount.toLocaleString() },
     { label: 'STL size', value: triangleCount === null ? 'updating…' : `${((84 + triangleCount * 50) / 1048576).toFixed(1)} MB` }];
@@ -608,6 +608,43 @@ function drawWall() {
   if (design) design.engine.drawWallOverlay(design, context, markerScale, state.view);
   context.fillStyle = '#ffb54a'; context.strokeStyle = '#1b1300'; context.lineWidth = 2 * markerScale;
   context.beginPath(); context.arc(xPx, yPx, 7 * markerScale, 0, 2 * Math.PI); context.fill(); context.stroke();
+  updateFloatingPreview();
+}
+
+/* ---------- Floating preview: keeps the wall view in sight while scrolling the rest of the page ---------- */
+const FLOATING_PREVIEW_WIDTH_PX = { small: 340, large: 620 };
+const VIEW_NAMES = { original: 'Original photo', target: 'Wanted shadow', shadow: 'Simulated shadow', diff: 'Differences' };
+const floatingPreview = { isMainPreviewVisible: true, isHiddenByUser: false, isLarge: false };
+function updateFloatingPreview() {
+  const pip = document.getElementById('pip');
+  if (!pip) return;
+  const shouldShow = !floatingPreview.isMainPreviewVisible && !floatingPreview.isHiddenByUser;
+  pip.hidden = !shouldShow;
+  document.getElementById('pipShowButton').hidden = floatingPreview.isMainPreviewVisible || !floatingPreview.isHiddenByUser;
+  if (!shouldShow) return;
+  const source = elements.wallCanvas, pipCanvas = document.getElementById('pipCanvas');
+  const targetWidth = Math.round((floatingPreview.isLarge ? FLOATING_PREVIEW_WIDTH_PX.large : FLOATING_PREVIEW_WIDTH_PX.small) * Math.min(2, window.devicePixelRatio || 1));
+  pipCanvas.width = targetWidth; pipCanvas.height = Math.round(targetWidth * source.height / source.width);
+  pipCanvas.getContext('2d').drawImage(source, 0, 0, pipCanvas.width, pipCanvas.height);
+  const match = state.lastComparison ? ` · match ${Math.round(state.lastComparison.match * 100)} %` : '';
+  document.getElementById('pipLabel').textContent = `${VIEW_NAMES[state.view] || ''}${match}`;
+}
+function initFloatingPreview() {
+  const wallPanel = document.querySelector('.wall');
+  const wallVisibilityObserver = new IntersectionObserver(([entry]) => {
+    floatingPreview.isMainPreviewVisible = entry.intersectionRatio > 0.25;
+    updateFloatingPreview();
+  }, { threshold: [0, 0.25, 0.5] });
+  wallVisibilityObserver.observe(wallPanel);
+  document.getElementById('pipCanvas').addEventListener('click', () => wallPanel.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  document.getElementById('pipHideButton').addEventListener('click', () => { floatingPreview.isHiddenByUser = true; updateFloatingPreview(); });
+  document.getElementById('pipShowButton').addEventListener('click', () => { floatingPreview.isHiddenByUser = false; updateFloatingPreview(); });
+  document.getElementById('pipSizeButton').addEventListener('click', (event) => {
+    floatingPreview.isLarge = !floatingPreview.isLarge;
+    document.getElementById('pip').classList.toggle('large', floatingPreview.isLarge);
+    event.target.textContent = floatingPreview.isLarge ? 'Smaller' : 'Larger';
+    updateFloatingPreview();
+  });
 }
 function placeLedFromPointer(event) {
   if (!state.target) return;
@@ -752,6 +789,7 @@ elements.wallCanvas.addEventListener('drop', (event) => { event.preventDefault()
 elements.downloadButton.addEventListener('click', downloadStl);
 document.getElementById('photoCleanupButton').addEventListener('click', applyPhotoCleanup);
 initViewer();
+initFloatingPreview();
 setView('target');
 loadTestPicture('bird');
 
