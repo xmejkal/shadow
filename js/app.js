@@ -175,7 +175,12 @@ function loadImageFile(file) {
   const image = new Image();
   image.onload = () => {
     const width = image.naturalWidth || 1000, height = image.naturalHeight || 750;
-    try { loadTargetFromDrawing(width, height, (context, w, h) => context.drawImage(image, 0, 0, w, h)); setStatus(`Loaded ${file.name}. Photo of a drawing? Try "Auto-clean photo".`); }
+    try {
+      storeOriginalPicture(image, width, height);
+      applyPictureEdits();
+      openPictureEditor(); // photos usually need trimming: choose the part to keep straight away
+      setStatus(`Loaded ${file.name}. Crop or rotate it, then "Use this part". Photo of a drawing? Try "Auto-clean photo" afterwards.`);
+    }
     catch { setStatus('Could not read that picture. Try a PNG.', true); }
     URL.revokeObjectURL(url);
   };
@@ -208,6 +213,8 @@ function loadTestPicture(pictureId) {
   const raster = rasterizeTestPicture(picture);
   state.sourceLuminance = raster;
   state.sourceCanvas = raster.canvas;
+  state.originalPicture = raster.canvas; // test pictures can be cropped and rotated too
+  if (typeof pictureEditor !== 'undefined') pictureEditor.edits = NO_EDITS();
   elements.wallCanvas.width = raster.widthPx; elements.wallCanvas.height = raster.heightPx;
   state.ledPosition = { xPx: raster.widthPx * picture.ledAt[0], yPx: raster.heightPx * picture.ledAt[1] };
   elements.testPictureSelect.value = pictureId;

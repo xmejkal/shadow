@@ -39,6 +39,11 @@ const SHADE_PRESETS = [
     settings: { blockSectorCount: 140, blockDepthMm: 6, ledDistanceMm: 180, maxBlockHeightMm: 150, lampKeepOutRadiusMm: 50, ledEmitterSizeMm: 3 },
   },
   {
+    id: 'exact-freeform', name: 'Exact free-form print', engineId: BLOCKS_ENGINE_ID,
+    description: 'Sloped, wedge-shaped pieces that follow the picture closely. Best detail; 3D print only.',
+    settings: { blockShape: 'freeform', detailStrategy: 'finer-outside', pegWidthMm: 2.5, blockLayoutStyle: 'regular', ledDistanceMm: 150, maxBlockHeightMm: 120, lampKeepOutRadiusMm: 20, ledEmitterSizeMm: 1 },
+  },
+  {
     id: 'classic-wall-lamp', name: 'Classic wall lamp', engineId: CYLINDER_ENGINE_ID,
     description: 'Cut-out tube on the wall, like the Instagram lamps.',
     settings: { tubeRadiusMm: 35, ledDistanceMm: 120, cellSizeMm: 0.6, wallThicknessMm: 1.2, rimHeightMm: 2, ledEmitterSizeMm: 1.5, islandMode: 'skin' },

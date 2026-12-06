@@ -38,7 +38,7 @@ const DEFAULT_SETTINGS = {
   // Standing blocks
   blockSectorCount: 120, blockDepthMm: 6, minBlockHeightMm: 1.5, maxBlockHeightMm: 90,
   lampKeepOutRadiusMm: 20, minShadowLengthMm: 3, blockShape: 'box', blockWidthPercent: 100, maxBlockRotationDeg: 0,
-  blockLayoutStyle: 'organic', layoutRandomness: 0.6, layoutSeed: 1,
+  blockLayoutStyle: 'organic', layoutRandomness: 0.6, layoutSeed: 1, detailStrategy: 'finer-outside', pegWidthMm: 4,
   includeGroundPlate: true, groundPlateThicknessMm: 2,
 };
 
@@ -74,11 +74,13 @@ const SETTINGS_SCHEMA = [
   { group: 'Printing', engines: ONLY_CYLINDER, key: 'includeLedBridge', type: 'check', label: 'Add LED bridge (holds LED facing the wall)' },
   { group: 'Printing', engines: ONLY_CYLINDER, key: 'ledBodyHeightMm', label: 'LED + board height', unit: 'mm', min: 0.5, max: 20, step: 0.5 },
 
-  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'blockSectorCount', essential: true, slider: [24, 360], label: 'Blocks around the circle', hint: 'more means finer detail, thinner blocks', min: 12, max: 720, step: 1 },
+  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'blockSectorCount', essential: true, slider: [24, 360], label: 'Blocks around the circle', hint: '"same slices everywhere" only; more means finer detail, thinner blocks', min: 12, max: 720, step: 1 },
+  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'detailStrategy', essential: true, panel: true, type: 'select', label: 'Detail', options: [['finer-outside', 'Finer further out'], ['uniform', 'Same slices everywhere']] },
+  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'pegWidthMm', essential: true, slider: [0.8, 15], label: 'Peg width', hint: '"finer further out" only: how wide each piece is', unit: 'mm', min: 0.3, max: 50, step: 0.1 },
   { group: 'Blocks', engines: ONLY_BLOCKS, key: 'blockLayoutStyle', essential: true, panel: true, type: 'select', label: 'Layout style', options: [['organic', 'Organic (random)'], ['regular', 'Regular rings']] },
   { group: 'Blocks', engines: ONLY_BLOCKS, key: 'layoutRandomness', essential: true, slider: [0, 1], label: 'Randomness', hint: 'organic style only: 0 = regular, 1 = wild', min: 0, max: 1, step: 0.05 },
   { group: 'Blocks', engines: ONLY_BLOCKS, key: 'layoutSeed', essential: true, slider: [1, 99], label: 'Random pattern number', hint: 'try another to reshuffle the layout', min: 1, max: 9999, step: 1 },
-  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'blockShape', essential: true, panel: true, type: 'select', label: 'Obstacle shape', options: [['box', 'Rectangular blocks'], ['cylinder', 'Round posts']] },
+  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'blockShape', essential: true, panel: true, type: 'select', label: 'Obstacle shape', options: [['box', 'Rectangular blocks'], ['cylinder', 'Round posts'], ['freeform', 'Free-form (3D printed, exact)']] },
   { group: 'Blocks', engines: ONLY_BLOCKS, key: 'blockWidthPercent', slider: [30, 150], label: 'Block thickness (share of its slice)', hint: 'under 100 % leaves light gaps, over 100 % overlaps', unit: '%', min: 10, max: 200, step: 5 },
   { group: 'Blocks', engines: ONLY_BLOCKS, key: 'maxBlockRotationDeg', slider: [0, 60], label: 'Max turn away from the lamp', hint: 'each block picks the best angle within this limit (boxes only)', unit: '°', min: 0, max: 90, step: 5 },
   { group: 'Blocks', engines: ONLY_BLOCKS, key: 'blockDepthMm', slider: [2, 30], label: 'Block depth (toward the lamp)', unit: 'mm', min: 1, max: 50, step: 0.5 },
@@ -149,6 +151,22 @@ class TriangleBuffer {
       this.pushQuadFacingAwayFrom([ax, ay, bottomZ], [bx, by, bottomZ], [bx, by, topZ], [ax, ay, topZ], center);
       this.pushTriangleFacingAwayFrom([ax, ay, topZ], [bx, by, topZ], topCenter, center);
       this.pushTriangleFacingAwayFrom([ax, ay, bottomZ], [bx, by, bottomZ], bottomCenter, center);
+    }
+  }
+  /** Closed prism over a convex footprint whose top corners have their own heights (sloped top). */
+  pushPrismWithTopHeights(footprint, bottomZ, topHeights) {
+    const count = footprint.length;
+    const lowestTop = Math.min(...topHeights);
+    const inside = [footprint.reduce((sum, p) => sum + p[0], 0) / count, footprint.reduce((sum, p) => sum + p[1], 0) / count, (bottomZ + lowestTop) / 2];
+    const top = footprint.map(([x, y], index) => [x, y, topHeights[index]]);
+    const bottom = footprint.map(([x, y]) => [x, y, bottomZ]);
+    for (let index = 0; index < count; index++) {
+      const next = (index + 1) % count;
+      this.pushQuadFacingAwayFrom(bottom[index], bottom[next], top[next], top[index], inside);
+    }
+    for (let index = 1; index < count - 1; index++) {
+      this.pushTriangleFacingAwayFrom(top[0], top[index], top[index + 1], inside);
+      this.pushTriangleFacingAwayFrom(bottom[0], bottom[index], bottom[index + 1], inside);
     }
   }
   pushTriangleFacingAwayFrom(a, b, c, insidePoint) {

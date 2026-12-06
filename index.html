@@ -90,6 +90,24 @@ details.collapsible[open]>summary::after{content:'Hide'}
 .sliders-footer{grid-column:1/-1;display:flex;gap:12px;align-items:center;flex-wrap:wrap;color:#bdbab3;font-size:13px;padding-top:4px}
 .sliders-footer .link-button{color:#ffb54a}
 #dockSentinel{height:1px}
+.editor-backdrop{position:fixed;inset:0;z-index:100;background:rgba(10,10,12,.72);display:flex;align-items:center;justify-content:center;padding:16px}
+.editor-backdrop[hidden]{display:none}
+body.editor-open{overflow:hidden}
+.editor{background:var(--panel);color:var(--ink);border-radius:16px;width:min(1100px,100%);height:min(860px,100%);display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:10px;padding:16px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.editor-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px}
+.editor-head h2{margin:0}
+.editor-head .note{margin:0}
+.editor-stage{overflow:auto;background:#1c1d21;border-radius:10px;display:grid;place-items:center;padding:8px;touch-action:none}
+.editor-stage canvas{display:block;cursor:crosshair;max-width:none}
+.editor-controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.editor-group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.editor-group .btn svg{vertical-align:-4px}
+.editor-actions{margin-left:auto}
+.editor-slider{display:inline-flex;align-items:center;gap:8px;font-size:14px}
+.editor-slider input{width:160px;accent-color:var(--accent)}
+.editor-slider output{min-width:46px;font-weight:600}
+#editor-mirrorButton[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+@media(max-width:600px){.editor{padding:10px;height:100%}.editor-actions{margin-left:0;width:100%}.editor-actions .btn{flex:1}.editor-slider input{width:110px}}
 .canvas-frame{width:fit-content;max-width:100%;margin:0 auto;overflow:hidden;border-radius:6px;touch-action:pan-y;position:relative}
 .canvas-frame canvas{transform-origin:0 0;border-radius:0!important}
 .canvas-frame.is-zoomed{touch-action:none;cursor:grab}
@@ -201,6 +219,7 @@ code{font-size:14px;overflow-wrap:anywhere}
           <button type="button" id="zoomFitButton" title="Fit the whole picture" aria-label="Fit whole picture"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Fit</span></button>
           <span class="toolbar-gap"></span>
           <label class="toolbar-button" title="Load a picture" aria-label="Load a picture"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-9 8"/></svg><span>Load</span><input type="file" id="toolbarLoadInput" accept="image/*,.svg"></label>
+          <button type="button" id="toolbarEditButton" title="Crop, rotate or mirror the picture" aria-label="Edit picture"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg><span>Edit</span></button>
           <button type="button" id="quickSaveButton" title="Save these settings as a setup" aria-label="Save setup"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h8V3M8 21v-7h8v7"/></svg><span>Save</span></button>
           <button type="button" id="toolbarDownloadButton" title="Download the STL and files" aria-label="Download STL" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>STL</span></button>
         </div>
@@ -218,6 +237,7 @@ code{font-size:14px;overflow-wrap:anywhere}
       <div class="btns">
         <label class="btn file">Load picture (PNG, JPG, SVG)<input type="file" id="fileInput" accept="image/*,.svg"></label>
         <select id="testPictureSelect" aria-label="Load a built-in test picture" style="grid-column:auto;width:auto;flex:1 1 180px"></select>
+        <button type="button" class="btn" id="editPictureButton">Crop / rotate</button>
         <button type="button" class="btn" id="photoCleanupButton">Auto-clean photo</button>
       </div>
       <details class="saved-setups">
@@ -300,6 +320,36 @@ code{font-size:14px;overflow-wrap:anywhere}
 
 
 
+<div class="editor-backdrop" id="editor-dialog" hidden role="dialog" aria-modal="true" aria-labelledby="editor-title">
+  <div class="editor">
+    <div class="editor-head">
+      <h2 id="editor-title">Edit picture</h2>
+      <p class="note" id="editor-cropInfo"></p>
+    </div>
+    <div class="editor-stage" id="editor-stage"><canvas id="editor-canvas" aria-label="Picture. Drag to choose the part to keep."></canvas></div>
+    <div class="editor-controls">
+      <div class="editor-group">
+        <button type="button" class="btn small" id="editor-rotateLeft" aria-label="Rotate left 90 degrees"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v6h6"/><path d="M3.5 15a9 9 0 1 0 2.1-9.4L3 10"/></svg> 90°</button>
+        <button type="button" class="btn small" id="editor-rotateRight" aria-label="Rotate right 90 degrees"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4v6h-6"/><path d="M20.5 15a9 9 0 1 1-2.1-9.4L21 10"/></svg> 90°</button>
+        <label class="editor-slider">Straighten <input type="range" id="editor-fineRotation" min="-45" max="45" step="0.5" value="0"><output id="editor-fineRotationOutput">0.0°</output></label>
+        <button type="button" class="btn small" id="editor-mirrorButton" aria-pressed="false">Mirror</button>
+      </div>
+      <div class="editor-group">
+        <button type="button" class="btn small" id="editor-zoomOut" aria-label="Zoom out">−</button>
+        <span id="editor-zoomLevel" class="zoom-level">100 %</span>
+        <button type="button" class="btn small" id="editor-zoomIn" aria-label="Zoom in">+</button>
+        <button type="button" class="btn small" id="editor-zoomFit">Fit</button>
+        <button type="button" class="btn small" id="editor-wholePicture">Whole picture</button>
+        <button type="button" class="btn small" id="editor-resetAll">Reset all</button>
+      </div>
+      <div class="editor-group editor-actions">
+        <button type="button" class="btn" id="editor-cancel">Cancel</button>
+        <button type="button" class="btn primary" id="editor-applyButton">Use this part</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -311,6 +361,7 @@ code{font-size:14px;overflow-wrap:anywhere}
 <script src="js/presets.js"></script>
 <script src="js/app.js"></script>
 <script src="js/preview-tools.js"></script>
+<script src="js/picture-editor.js"></script>
 <script src="js/learning-strategies.js"></script>
 <script src="js/learning.js"></script>
 </body>

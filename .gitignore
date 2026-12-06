@@ -2,3 +2,5 @@ node_modules/
 *.stl
 *.zip
 .DS_Store
+*.png
+!docs/*.png
