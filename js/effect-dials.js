@@ -376,6 +376,8 @@
     if (!body) return;
     const prompt = body.querySelector('.engine-prompt');
     const needed = state.settings && state.settings.engineId !== BLOCKS_ENGINE_ID;
+    // Lets the stylesheet grey out the dials and the Find button while they cannot apply.
+    body.classList.toggle('dials-inactive', Boolean(needed));
     if (!needed) { if (prompt) prompt.remove(); return; }
     if (prompt) return;
     body.insertAdjacentHTML('afterbegin', '<p class="engine-prompt status">These dials shape the standing blocks. <button type="button" class="link-button" id="useBlocksButton">Switch to standing blocks</button></p>');
@@ -425,7 +427,7 @@
     const button = document.getElementById('suggestButton');
     const line = document.getElementById('suggestLine');
     const resultBox = document.getElementById('suggestResult');
-    if (!state.target || !state.design) return;
+    if (!state.target || !state.design || state.settings.engineId !== BLOCKS_ENGINE_ID) return;
     const token = ++searchToken;
     button.disabled = true; resultBox.hidden = true;
     let working = { ...state.settings, engineId: BLOCKS_ENGINE_ID };
@@ -487,9 +489,11 @@
     body = UX.panel('effectDialsCard', '<span class="ux-step">2</span>Shape the result', 'Pick what matters. Every picture is a live preview of the shadow you would get.');
     renderSkeleton();
     body.addEventListener('click', (event) => {
+      // The dials only know standing blocks: other engines must be switched explicitly through the prompt.
+      const dialsApply = state.settings.engineId === BLOCKS_ENGINE_ID;
       const option = event.target.closest('.dial-option');
-      if (option && !option.disabled) return pickPosition(option.dataset.dial, option.dataset.position);
-      if (event.target.id === 'suggestButton') return findBestCombination();
+      if (option && !option.disabled && dialsApply) return pickPosition(option.dataset.dial, option.dataset.position);
+      if (event.target.id === 'suggestButton' && dialsApply) return findBestCombination();
       if (event.target.id === 'resetLearningButton') { model = { weights: { ...DEFAULT_WEIGHTS }, picks: 0, usual: {} }; saveModel(); renderLearnLine(); scheduleRefresh(); }
     });
     UX.onDesign((design, isFullResult) => { if (isFullResult) scheduleRefresh(); });

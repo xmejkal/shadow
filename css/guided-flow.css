@@ -1,0 +1,26 @@
+/* Guided flow: the five-step "photo to shadow art" card at the top of the page. */
+.guided{margin-bottom:20px}
+.guided-steps{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:0}
+.guided-step{border-top:1px solid var(--line);padding:14px 0}
+.guided-step:first-child{border-top:0;padding-top:0}
+.guided-step h3{display:flex;align-items:center;gap:10px;margin:0 0 10px;font:600 17px Archivo,Inter,sans-serif}
+.guided-number{display:inline-grid;place-items:center;flex:none;width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font:700 14px Inter,sans-serif}
+.guided-select{width:auto;flex:1 1 200px;grid-column:auto}
+.guided-pictures{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:10px}
+.guided-pictures figure{margin:0;display:grid;gap:4px}
+.guided-pictures canvas{display:block;max-width:100%;height:auto;border-radius:8px;border:1px solid var(--line);background:var(--plaster)}
+.guided-pictures figcaption{font-size:13px;color:var(--muted)}
+.guided-progress{display:block;width:100%;height:10px;margin:10px 0 4px;accent-color:var(--accent)}
+.guided-progress[hidden]{display:none}
+.guided-results{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}
+.guided-results:empty{display:none}
+.guided-card{display:grid;gap:8px;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--bg);align-content:start}
+.guided-card canvas{width:100%;height:auto;border-radius:8px;background:var(--plaster)}
+.guided-card.is-in-use{outline:3px solid var(--accent);outline-offset:-1px}
+.guided-card-body{display:grid;gap:8px}
+.guided-card-title{margin:0;font-size:14px}
+.guided-name{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+.guided-name input{font:16px Inter,sans-serif;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);min-height:44px;width:100%}
+.guided .mode-switch{flex-wrap:wrap;border-radius:18px}
+.guided .mode-switch button{padding:6px 14px}
+.guided-warning{margin:0;font-size:13px;color:var(--warn)}

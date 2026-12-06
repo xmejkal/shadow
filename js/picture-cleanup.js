@@ -2,7 +2,7 @@
  *
  * Pipeline (each step optional, driven by settings):
  *   1. smooth noise          (box blur)
- *   2. even out lighting     (divide by a heavily blurred copy = the paper's local brightness)
+ *   2. even out lighting     (divide by the paper's local brightness, estimated from paper-like pixels only)
  *   3. threshold             (manual, or automatic with Otsu's method)
  *   4. invert
  *   5. grow / shrink shapes  (thicken thin marker lines, or thin bold ones)
@@ -71,6 +71,28 @@ function growOrShrinkMask(mask, width, height, radius) {
   return result;
 }
 
+const MIN_PAPER_WEIGHT = 0.05;        // below this share of paper pixels nearby the local estimate is not trusted
+
+/**
+ * How bright the paper is around each pixel. Averages only the pixels that look like paper (brighter than the
+ * Otsu cut), so big dark shapes do not drag the estimate down and turn into hollow rings. Where almost no paper
+ * is nearby (shaded areas, deep inside a big shape) it falls back to a plain blur of everything.
+ */
+function estimatePaperBrightness(luminance, width, height, radius) {
+  const plainBlur = boxBlur(luminance, width, height, radius);
+  const paperCut = findOtsuThreshold(luminance);
+  const isPaper = new Float32Array(luminance.length), paperOnly = new Float32Array(luminance.length);
+  for (let index = 0; index < luminance.length; index++) {
+    if (luminance[index] >= paperCut) { isPaper[index] = 1; paperOnly[index] = luminance[index]; }
+  }
+  const paperShare = boxBlur(isPaper, width, height, radius), paperSum = boxBlur(paperOnly, width, height, radius);
+  const estimate = new Float32Array(luminance.length);
+  for (let index = 0; index < estimate.length; index++) {
+    estimate[index] = paperShare[index] >= MIN_PAPER_WEIGHT ? paperSum[index] / paperShare[index] : plainBlur[index];
+  }
+  return estimate;
+}
+
 /**
  * Visits 4-connected regions of pixels equal to `value`; calls onRegion(pixelIndices, touchesBorder).
  */
@@ -103,7 +125,7 @@ function buildDarkMask(source, settings) {
   let luminance = source.luminance;
   if (settings.pictureBlurPx > 0) luminance = boxBlur(luminance, width, height, Math.round(settings.pictureBlurPx));
   if (settings.lightingCorrectionPx > 0) {
-    const paperBrightness = boxBlur(luminance, width, height, Math.round(settings.lightingCorrectionPx));
+    const paperBrightness = estimatePaperBrightness(luminance, width, height, Math.round(settings.lightingCorrectionPx));
     const corrected = new Float32Array(luminance.length);
     for (let index = 0; index < corrected.length; index++) corrected[index] = Math.min(1, luminance[index] / Math.max(LIGHTING_FLOOR, paperBrightness[index]));
     luminance = corrected;

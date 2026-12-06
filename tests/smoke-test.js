@@ -36,6 +36,7 @@ async function waitForResult(page) {
   const page = await browser.newPage({ viewport: { width: 1300, height: 900 } });
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
+  page.on('console', (message) => { if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) pageErrors.push('console.error: ' + message.text()); });
   await routeLibrariesLocally(page);
   await page.goto(PAGE_URL);
   await page.waitForFunction(() => window.shadeTool, null, { timeout: RESULT_TIMEOUT_MS });
@@ -53,6 +54,16 @@ async function waitForResult(page) {
       console.log(`${passed ? 'PASS' : 'FAIL'}  ${engineId} / ${sampleName}: ${result.status}`);
     }
   }
+
+  // Terrain guard: the block-only dials must never switch the engine away from terrain.
+  await page.selectOption('#setting-engineId', 'terrain-board');
+  await waitForResult(page);
+  await page.evaluate(() => { const find = document.getElementById('suggestButton'); if (find) find.click(); });
+  await page.waitForTimeout(REGENERATE_SETTLE_MS);
+  const engineAfterFind = await page.evaluate(() => window.shadeTool.state.settings.engineId);
+  const guardPassed = engineAfterFind === 'terrain-board';
+  if (!guardPassed) failures++;
+  console.log(`${guardPassed ? 'PASS' : 'FAIL'}  terrain stays selected after the Find button (${engineAfterFind})`);
   if (pageErrors.length) { failures++; console.log('Page errors:', pageErrors); }
   await browser.close();
   process.exit(failures ? 1 : 0);
