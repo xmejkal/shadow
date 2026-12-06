@@ -32,6 +32,75 @@ const MAP_CANVAS_WIDTH_PX = 900;
 const BLOCK_SHORT_RGB = [232, 204, 156];
 const BLOCK_TALL_RGB = [112, 66, 32];
 
+/* ------------------------------------------------------------------ *
+ * Layout styles (strategy pattern): how slices, block sizes and turns are chosen.
+ * Interface: { id, label, description,
+ *   makeSlices(sliceCount, random)              -> [{ start, width }] covering 2*PI in order
+ *   splitRun([start, end], blockDepth, random)  -> sub-runs, each gets its own chain of blocks
+ *   blockDepth(baseDepth, random)               -> depth for one block
+ *   angleJitter(sliceWidth, random)             -> offset of the block from its slice centre (radians)
+ *   randomTurnLimitDeg                          -> boxes may be turned at random up to this, if the fit allows
+ * } created per plan with the randomness amount via create(amount).
+ * ------------------------------------------------------------------ */
+const ORGANIC_SLICE_WIDTH_SPREAD = 1.6;    // slice widths vary by up to ±80 % at full randomness
+const ORGANIC_MIN_SLICE_SHARE = 0.25;
+const ORGANIC_SPLIT_PROBABILITY = 0.8;     // chance (at full randomness) that a dark stretch is split over several blocks
+const ORGANIC_THREE_PIECE_PROBABILITY = 0.4;
+const ORGANIC_DEPTH_SPREAD = 1.2;          // depth varies by up to ±60 %
+const ORGANIC_CENTRE_JITTER = 0.35;        // share of the slice width a block may drift sideways
+const ORGANIC_TURN_LIMIT_DEG = 40;
+const ORGANIC_TURN_PROBABILITY = 0.7;
+const RANDOM_TURN_ATTEMPTS = 4;
+const RANDOM_TURN_TOLERANCE = 0.02;        // a random turn may cost at most 2 % of the block's shadow score
+
+const regularLayoutStyle = {
+  id: 'regular',
+  label: 'Regular rings',
+  description: 'Equal slices; every block faces the lamp. The most exact fit, but with the light off it looks like rings.',
+  create() {
+    return {
+      makeSlices: (sliceCount) => Array.from({ length: sliceCount }, (_, index) => ({ start: index * 2 * Math.PI / sliceCount, width: 2 * Math.PI / sliceCount })),
+      splitRun: (run) => [run],
+      blockDepth: (baseDepth) => baseDepth,
+      angleJitter: () => 0,
+      randomTurnLimitDeg: 0,
+    };
+  },
+};
+
+const organicLayoutStyle = {
+  id: 'organic',
+  label: 'Organic (random)',
+  description: 'Uneven slices, mixed block sizes and heights, long shadows split over several blocks, some blocks turned. Looks like a little random city with the light off.',
+  create(amount) {
+    return {
+      makeSlices(sliceCount, random) {
+        const shares = Array.from({ length: sliceCount }, () => Math.max(ORGANIC_MIN_SLICE_SHARE, 1 + amount * (random() - 0.5) * ORGANIC_SLICE_WIDTH_SPREAD));
+        const total = shares.reduce((sum, share) => sum + share, 0);
+        let start = 0;
+        return shares.map((share) => { const slice = { start, width: share / total * 2 * Math.PI }; start += slice.width; return slice; });
+      },
+      splitRun([runStart, runEnd], blockDepth, random) {
+        const minimumPiece = Math.max(4, blockDepth * 1.5);
+        if (random() > amount * ORGANIC_SPLIT_PROBABILITY || runEnd - runStart < 2 * minimumPiece) return [[runStart, runEnd]];
+        const pieceCount = random() < amount * ORGANIC_THREE_PIECE_PROBABILITY && runEnd - runStart >= 3 * minimumPiece ? 3 : 2;
+        const cuts = [];
+        for (let cut = 1; cut < pieceCount; cut++) cuts.push(runStart + (runEnd - runStart) * (cut + (random() - 0.5) * 0.6) / pieceCount);
+        const edges = [runStart, ...cuts.sort((first, second) => first - second), runEnd];
+        const pieces = edges.slice(0, -1).map((edge, index) => [edge, edges[index + 1]]);
+        return pieces.every(([start, end]) => end - start >= minimumPiece) ? pieces : [[runStart, runEnd]];
+      },
+      blockDepth: (baseDepth, random) => Math.max(1, baseDepth * (1 + amount * (random() - 0.5) * ORGANIC_DEPTH_SPREAD)),
+      angleJitter: (sliceWidth, random) => (random() - 0.5) * sliceWidth * ORGANIC_CENTRE_JITTER * amount,
+      randomTurnLimitDeg: ORGANIC_TURN_LIMIT_DEG * amount,
+      randomTurnProbability: ORGANIC_TURN_PROBABILITY * amount,
+    };
+  },
+};
+
+const BLOCK_LAYOUT_STYLES = [regularLayoutStyle, organicLayoutStyle];
+const findLayoutStyle = (styleId) => BLOCK_LAYOUT_STYLES.find((style) => style.id === styleId) || regularLayoutStyle;
+
 const standingBlocksEngine = {
   id: BLOCKS_ENGINE_ID,
   label: 'Standing blocks around the lamp',
@@ -80,47 +149,64 @@ const standingBlocksEngine = {
     const sampleCount = Math.ceil((pictureRadiusMm - keepOutRadius) / RADIAL_SAMPLE_STEP_MM);
     if (sampleCount < 2) throw new Error('The keep-clear circle covers the whole picture. Make it smaller.');
 
+    const layout = findLayoutStyle(settings.blockLayoutStyle).create(settings.layoutRandomness);
+    const random = createSeededRandom(Math.round(settings.layoutSeed) * 7919 + sectorCount);
+    const slices = layout.makeSlices(sectorCount, random);
     const blocks = [];
-    const blocksBySector = Array.from({ length: sectorCount }, () => []);
+    const blocksBySlice = slices.map(() => []);
     const profile = new Uint8Array(sampleCount);
     let chainedRunCount = 0;
     const darkVotesNeeded = requiredDarkVotes(SUB_RAYS_PER_SECTOR, settings.shadowBias);
-    const blockOptions = { depth: settings.blockDepthMm, shape: settings.blockShape, widthScale: settings.blockWidthPercent / 100 };
-    for (let sector = 0; sector < sectorCount; sector++) {
+    slices.forEach((slice, sliceIndex) => {
       for (let sample = 0; sample < sampleCount; sample++) {
         const radius = keepOutRadius + (sample + 0.5) * RADIAL_SAMPLE_STEP_MM;
         let darkVotes = 0;
         for (let subRay = 0; subRay < SUB_RAYS_PER_SECTOR; subRay++) {
-          const angle = (sector + (subRay + 0.5) / SUB_RAYS_PER_SECTOR) * sectorAngle;
+          const angle = slice.start + (subRay + 0.5) / SUB_RAYS_PER_SECTOR * slice.width;
           if (isTargetDarkAt(target, ledPosition.xPx + radius * Math.cos(angle) * pixelsPerMm, ledPosition.yPx - radius * Math.sin(angle) * pixelsPerMm)) darkVotes++;
         }
         profile[sample] = darkVotes >= darkVotesNeeded ? 1 : 0;
       }
       for (const run of findDarkRuns(profile, keepOutRadius, RADIAL_SAMPLE_STEP_MM, RUN_MERGE_GAP_MM, settings.minShadowLengthMm)) {
-        const placed = placeBlocksAlongRun(run, sector, sectorAngle, blockOptions, ledHeight, minBlockHeight, maxBlockHeight);
-        if (placed.length > 1) chainedRunCount++;
-        for (const block of placed) { block.index = blocks.length + 1; blocks.push(block); blocksBySector[sector].push(block); }
+        const pieces = layout.splitRun(run, settings.blockDepthMm, random);
+        if (pieces.length > 1) chainedRunCount++;
+        for (const piece of pieces) {
+          const blockOptions = {
+            depth: layout.blockDepth(settings.blockDepthMm, random), shape: settings.blockShape, widthScale: settings.blockWidthPercent / 100,
+            centerAngle: slice.start + slice.width / 2 + layout.angleJitter(slice.width, random),
+          };
+          const placed = placeBlocksAlongRun(piece, sliceIndex, slice, blockOptions, ledHeight, minBlockHeight, maxBlockHeight);
+          if (placed.length > 1 && pieces.length === 1) chainedRunCount++;
+          for (const block of placed) { block.index = blocks.length + 1; blocks.push(block); blocksBySlice[sliceIndex].push(block); }
+        }
       }
-    }
+    });
     if (!blocks.length) throw new Error('No blocks were needed. Is the dark part inside the keep-clear circle?');
 
+    const scoring = { target, ledPosition, pixelsPerMm, ledHeight, shadowBias: settings.shadowBias };
+    // Organic style: turn some boxes at random, but only if their shadow still fits about as well.
+    let randomlyTurnedCount = 0;
+    if (settings.blockShape === 'box' && layout.randomTurnLimitDeg > 0) {
+      for (const block of blocks) if (random() < layout.randomTurnProbability && turnBlockAtRandom(block, layout.randomTurnLimitDeg, scoring, random)) randomlyTurnedCount++;
+    }
     // Optional: let each box turn (within the limit) to the angle whose shadow best fits the picture.
     let turnedBlockCount = 0;
     if (settings.blockShape === 'box' && settings.maxBlockRotationDeg > 0) {
-      const scoring = { target, ledPosition, pixelsPerMm, ledHeight, sectorAngle, shadowBias: settings.shadowBias };
       for (const block of blocks) if (turnBlockToBestFit(block, settings.maxBlockRotationDeg, scoring)) turnedBlockCount++;
     }
-    // How many neighbouring sectors a ray must check: shadows keep the angular spread of their footprints.
-    const widestAngularReach = Math.max(...blocks.map((block) => Math.max(...block.footprint.map(([x, y]) => Math.abs(angleDifference(Math.atan2(y, x), block.centerAngle))))));
-    const neighbourSectorsToCheck = Math.ceil(widestAngularReach / sectorAngle) + NEIGHBOUR_SECTORS_EXTRA;
+    // How many neighbouring slices a ray must check: shadows keep the angular spread of their footprints.
+    const widestAngularReach = Math.max(...blocks.map((block) => Math.max(...block.footprint.map(([x, y]) => Math.abs(angleDifference(Math.atan2(y, x), block.sliceCenterAngle))))));
+    const narrowestSlice = Math.min(...slices.map((slice) => slice.width));
+    const neighbourSectorsToCheck = Math.ceil(widestAngularReach / narrowestSlice) + NEIGHBOUR_SECTORS_EXTRA;
+    const sliceStarts = Float64Array.from(slices.map((slice) => slice.start));
 
     const outermostCornerRadius = Math.max(...blocks.map((block) => Math.max(...block.footprint.map(([x, y]) => Math.hypot(x, y)))));
     const groundPlate = settings.includeGroundPlate ? { radius: outermostCornerRadius + GROUND_PLATE_MARGIN_MM, thickness: settings.groundPlateThicknessMm } : null;
     const tallestBlock = Math.max(...blocks.map((block) => block.height));
 
     return {
-      engine: this, settings, ledPosition, pixelsPerMm, ledHeight, sectorCount, sectorAngle, keepOutRadius,
-      blocks, blocksBySector, chainedRunCount, turnedBlockCount, neighbourSectorsToCheck, groundPlate, pictureRadiusMm, tallestBlock,
+      engine: this, settings, ledPosition, pixelsPerMm, ledHeight, sectorCount, sectorAngle, keepOutRadius, sliceStarts, randomlyTurnedCount,
+      blocks, blocksBySector: blocksBySlice, chainedRunCount, turnedBlockCount, neighbourSectorsToCheck, groundPlate, pictureRadiusMm, tallestBlock,
       target, targetWidthPx: target.widthPx, targetHeightPx: target.heightPx,
       minBlockHeightUsed: Math.min(...blocks.map((block) => block.height)),
       thinnestBlock: Math.min(...blocks.map((block) => block.width)),
@@ -135,7 +221,7 @@ const standingBlocksEngine = {
   shadowCoverageAt(design, wallX, wallY, ledOffsetX, ledOffsetY) {
     let angle = Math.atan2(wallY, wallX);
     if (angle < 0) angle += 2 * Math.PI;
-    const sector = Math.floor(angle / design.sectorAngle) % design.sectorCount;
+    const sector = findSliceIndex(design.sliceStarts, angle);
     const reach = Math.min(design.neighbourSectorsToCheck, Math.floor(design.sectorCount / 2));
     for (let offset = -reach; offset <= reach; offset++) {
       const sectorBlocks = design.blocksBySector[(sector + offset + design.sectorCount) % design.sectorCount];
@@ -221,7 +307,8 @@ const standingBlocksEngine = {
       { label: 'Shortest block', value: `${design.minBlockHeightUsed.toFixed(1)} mm` },
       { label: settings.blockShape === 'cylinder' ? 'Thinnest post' : 'Thinnest block', value: `${design.thinnestBlock.toFixed(1)} mm`, isWarning: design.thinnestBlock < THIN_BLOCK_WARNING_MM },
       { label: 'Obstacle shape', value: settings.blockShape === 'cylinder' ? 'round posts' : 'rectangular blocks' },
-      { label: 'Stacked runs (chained blocks)', value: String(design.chainedRunCount) },
+      { label: 'Layout style', value: `${findLayoutStyle(settings.blockLayoutStyle).label}${settings.blockLayoutStyle === 'organic' ? `, ${design.randomlyTurnedCount} turned at random` : ''}` },
+      { label: 'Shadows split over several blocks', value: String(design.chainedRunCount) },
       ...(settings.blockShape === 'box' && settings.maxBlockRotationDeg > 0 ? [{ label: 'Blocks turned for a better fit', value: `${design.turnedBlockCount} of ${design.blocks.length}` }] : []),
       { label: 'Edge blur, worst block', value: `${design.edgeBlurMm.toFixed(1)} mm`, isWarning: design.edgeBlurMm > 15 },
       { label: 'LED must light up to', value: `${maxAngleDeg.toFixed(0)}° off axis`, isWarning: maxAngleDeg > 60 },
@@ -264,10 +351,10 @@ function findDarkRuns(profile, startRadius, stepMm, mergeGapMm, minimumLengthMm)
 }
 
 /** Stands one block at the inner end of a dark stretch; chains more blocks if one cannot reach. */
-function placeBlocksAlongRun([runStart, shadowEnd], sector, sectorAngle, blockOptions, ledHeight, minBlockHeight, maxBlockHeight) {
+function placeBlocksAlongRun([runStart, shadowEnd], sector, slice, blockOptions, ledHeight, minBlockHeight, maxBlockHeight) {
   const placed = [];
-  const centerAngle = (sector + 0.5) * sectorAngle;
-  const halfAngleTangent = Math.tan(sectorAngle / 2);
+  const centerAngle = blockOptions.centerAngle;
+  const halfAngleTangent = Math.tan(slice.width / 2);
   let footRadius = runStart;
   for (let attempt = 0; attempt < MAX_BLOCKS_PER_RUN; attempt++) {
     let depth, width;
@@ -286,7 +373,7 @@ function placeBlocksAlongRun([runStart, shadowEnd], sector, sectorAngle, blockOp
     const reach = backRadius * ledHeight / (ledHeight - height);
     const centerRadius = footRadius + depth / 2;
     const block = {
-      shape: blockOptions.shape, sector, centerAngle, facingAngle: centerAngle, footRadius, backRadius, depth, width, height, shadowEnd: reach,
+      shape: blockOptions.shape, sector, centerAngle, sliceCenterAngle: slice.start + slice.width / 2, sliceHalfAngle: slice.width / 2, facingAngle: centerAngle, footRadius, backRadius, depth, width, height, shadowEnd: reach,
       centerX: centerRadius * Math.cos(centerAngle), centerY: centerRadius * Math.sin(centerAngle),
     };
     setBlockFacing(block, centerAngle);
@@ -348,19 +435,41 @@ function isInsideConvexPolygon(polygon, x, y) {
 function scoreBlockShadow(block, scoring) {
   const outline = blockShadowOutline(block, scoring.ledHeight);
   const xs = outline.map((point) => point[0]), ys = outline.map((point) => point[1]);
-  const halfSlice = scoring.sectorAngle / 2;
   let score = 0, sampleCount = 0;
   for (let y = Math.min(...ys); y <= Math.max(...ys); y += ROTATION_SCORE_STEP_MM) {
     for (let x = Math.min(...xs); x <= Math.max(...xs); x += ROTATION_SCORE_STEP_MM) {
       if (!isInsideConvexPolygon(outline, x, y)) continue;
       sampleCount++;
       const isDark = isTargetDarkAt(scoring.target, scoring.ledPosition.xPx + x * scoring.pixelsPerMm, scoring.ledPosition.yPx - y * scoring.pixelsPerMm);
-      const isInOwnSlice = Math.abs(angleDifference(Math.atan2(y, x), block.centerAngle)) <= halfSlice;
+      const isInOwnSlice = Math.abs(angleDifference(Math.atan2(y, x), block.sliceCenterAngle)) <= block.sliceHalfAngle;
       if (!isDark) score -= 1 - scoring.shadowBias;
       else if (isInOwnSlice) score += scoring.shadowBias;
     }
   }
   return { score, sampleCount };
+}
+
+/** Index of the slice containing `angle` (0..2*PI), by binary search over the slice start angles. */
+function findSliceIndex(sliceStarts, angle) {
+  let low = 0, high = sliceStarts.length - 1;
+  while (low < high) {
+    const middle = (low + high + 1) >> 1;
+    if (sliceStarts[middle] <= angle) low = middle; else high = middle - 1;
+  }
+  return low;
+}
+
+/** Turns a box by a random angle within the limit if its shadow still fits almost as well. Returns true if turned. */
+function turnBlockAtRandom(block, turnLimitDeg, scoring, random) {
+  const facing = scoreBlockShadow(block, scoring);
+  const allowedLoss = RANDOM_TURN_TOLERANCE * Math.max(1, facing.sampleCount);
+  for (let attempt = 0; attempt < RANDOM_TURN_ATTEMPTS; attempt++) {
+    const turnDeg = (random() * 2 - 1) * turnLimitDeg;
+    setBlockFacing(block, block.centerAngle + turnDeg * Math.PI / 180);
+    if (scoreBlockShadow(block, scoring).score >= facing.score - allowedLoss) return true;
+  }
+  setBlockFacing(block, block.centerAngle);
+  return false;
 }
 
 /** Tries turns within ±maxRotationDeg and keeps the best-fitting one. Returns true if the block turned. */

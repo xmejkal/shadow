@@ -35,9 +35,10 @@ header p{margin:8px 0 0;color:var(--muted);max-width:70ch}
 .tabs button{background:transparent;color:#d9d6cf;border:1px solid #474a52;border-radius:999px;padding:8px 14px;font:500 14px Inter,sans-serif;min-height:40px;cursor:pointer}
 .tabs button[aria-pressed=true]{background:#ffb54a;color:#1b1300;border-color:#ffb54a}
 .hint{color:#bdbab3;font-size:14px;margin:10px 2px 0}
-.sliders{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 18px;margin-top:12px;padding-top:10px;border-top:1px solid #3a3d44}
+.sliders{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 18px;margin-top:12px;padding-top:10px;border-top:1px solid #3a3d44}
 .slider{display:grid;gap:2px;color:#d9d6cf;font-size:14px}
-.slider span{display:flex;justify-content:space-between;gap:8px}
+.slider span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px}
+.slider output{margin-left:auto}
 .slider output{font-weight:600;color:#ffb54a;white-space:nowrap}
 .slider input{width:100%;min-height:36px;accent-color:#ffb54a;cursor:pointer}
 .slider select{width:100%;font:15px Inter,sans-serif;padding:6px 8px;border-radius:8px;border:1px solid #474a52;background:#2d3036;color:#ece9e3;min-height:36px}
@@ -77,6 +78,25 @@ header p{margin:8px 0 0;color:var(--muted);max-width:70ch}
 .pip-bar button,.pip-show{font:600 13px Inter,sans-serif;background:#3a3d44;color:#ece9e3;border:0;border-radius:8px;padding:6px 10px;min-height:32px;cursor:pointer}
 .pip-show{position:fixed;top:12px;right:12px;z-index:50;box-shadow:0 6px 18px rgba(0,0,0,.3)}
 @media(max-width:600px){.pip,.pip.large{top:auto;bottom:10px;right:10px;width:min(260px,62vw)}.pip-show{top:auto;bottom:10px}}
+.mode-switch{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:3px;gap:3px}
+.mode-switch button{flex:1;border:0;background:transparent;color:var(--ink);font:600 14px Inter,sans-serif;border-radius:999px;min-height:38px;cursor:pointer}
+.mode-switch button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+.settings-group{border-top:1px solid var(--line);padding:8px 0}
+.settings-group:first-child{border-top:0}
+.settings-group>summary,.saved-setups>summary{font:600 15px Archivo,Inter,sans-serif;cursor:pointer;min-height:36px;display:flex;align-items:center;list-style:none}
+.settings-group>summary::before,.saved-setups>summary::before{content:'▸';margin-right:8px;color:var(--accent)}
+.settings-group[open]>summary::before,.saved-setups[open]>summary::before{content:'▾'}
+.link-button{background:none;border:0;padding:0;color:var(--accent);font:600 14px Inter,sans-serif;text-decoration:underline;cursor:pointer;min-height:32px}
+details.collapsible>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px}
+details.collapsible>summary::-webkit-details-marker{display:none}
+details.collapsible>summary h2{margin:0}
+details.collapsible>summary::after{content:'Show';margin-left:auto;font:600 13px Inter,sans-serif;color:var(--accent)}
+details.collapsible[open]>summary{margin-bottom:12px}
+details.collapsible[open]>summary::after{content:'Hide'}
+.impact{display:block;height:3px;border-radius:2px;background:#3a3d44;margin-top:2px;overflow:hidden}
+.impact i{display:block;height:100%;width:0;background:#ffb54a;opacity:.85;transition:width .3s}
+.sliders-footer{grid-column:1/-1;display:flex;gap:12px;align-items:center;flex-wrap:wrap;color:#bdbab3;font-size:13px;padding-top:4px}
+.sliders-footer .link-button{color:#ffb54a}
 .presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
 .preset{position:relative;display:grid;gap:3px;align-content:start;text-align:left;padding:8px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;font:14px/1.35 Inter,sans-serif;min-height:44px}
 .preset:hover{border-color:var(--accent)}
@@ -156,14 +176,19 @@ code{font-size:14px;overflow-wrap:anywhere}
         <select id="testPictureSelect" aria-label="Load a built-in test picture" style="grid-column:auto;width:auto;flex:1 1 180px"></select>
         <button type="button" class="btn" id="photoCleanupButton">Auto-clean photo</button>
       </div>
-      <fieldset class="saved-setups">
-        <legend>Saved setups</legend>
+      <details class="saved-setups">
+        <summary>Saved setups</summary>
         <div class="save-row"><input type="text" id="setupName" placeholder="Name these settings" aria-label="Name for this setup" maxlength="60"><button type="button" class="btn" id="saveSetupButton">Save</button></div>
         <ul id="savedSetups"></ul>
         <div class="btns"><button type="button" class="btn small" id="exportSetupsButton" hidden>Export all</button><label class="btn small file">Import file<input type="file" id="importSetupsInput" accept=".json,application/json"></label></div>
         <p class="note" style="margin:4px 0 0">Saved in this browser only. Export to keep or share them.</p>
-      </fieldset>
+      </details>
+      <div class="mode-switch" role="group" aria-label="How many settings to show">
+        <button type="button" data-ui-mode="simple" aria-pressed="true">Simple</button>
+        <button type="button" data-ui-mode="all" aria-pressed="false">All settings</button>
+      </div>
       <form id="settingsForm" onsubmit="return false"></form>
+      <p class="note" id="settingsModeNote"></p>
       <p class="status" id="status" role="status"></p>
       <div class="btns">
         <button type="button" class="btn primary" id="downloadButton" hidden>Download STL and files (zip)</button>
@@ -178,14 +203,14 @@ code{font-size:14px;overflow-wrap:anywhere}
     <div class="presets" id="presetGallery"></div>
   </section>
 
-  <section class="card" style="margin-top:20px" aria-label="Try settings on all test pictures">
-    <h2>Try these settings on every test picture</h2>
+  <details class="card collapsible" style="margin-top:20px" aria-label="Try settings on all test pictures">
+<summary><h2>Try these settings on every test picture</h2></summary>
     <div class="btns" style="align-items:center;margin-bottom:12px"><button type="button" class="btn primary" id="runPictureTestsButton">Run on all test pictures</button><p class="note" id="pictureTestSummary" style="margin:0">Checks how well the current engine and settings handle simple shapes, thin lines, outlines and a noisy photo.</p></div>
     <div class="presets" id="pictureTestGallery"></div>
-  </section>
+  </details>
 
-  <section class="card learning" style="margin-top:20px" aria-label="Self-learning">
-    <h2>Self-learning: find the best settings</h2>
+  <details class="card learning collapsible" style="margin-top:20px" aria-label="Self-learning">
+<summary><h2>Self-learning: find the best settings</h2></summary>
     <p class="note" style="margin:0 0 12px">Tries many setups for the <b id="learning-engineName"></b> on the test pictures you tick, and keeps the ones whose shadows match best. Unticked settings stay locked at their current values. The picture cleanup settings are never changed.</p>
     <div class="learning-grid">
       <div>
@@ -202,7 +227,7 @@ code{font-size:14px;overflow-wrap:anywhere}
     <div class="fig chart-fig"><svg id="learning-chart" role="img" aria-label="Score per generation"></svg></div>
     <div class="legend" style="color:var(--muted)"><span><i style="background:var(--accent)"></i>best so far</span><span><i style="background:var(--muted)"></i>average of each generation</span></div>
     <div class="scroll" id="learning-leaderboard"></div>
-  </section>
+  </details>
 
   <section class="card" style="margin-top:20px" aria-label="Result summary">
     <h2>The result</h2>
@@ -223,10 +248,10 @@ code{font-size:14px;overflow-wrap:anywhere}
     </section>
   </div>
 
-  <section class="card limits" style="margin-top:20px">
-    <h2>What to expect</h2>
+  <details class="card limits collapsible" style="margin-top:20px">
+<summary><h2>What to expect</h2></summary>
     <ul id="limits"></ul>
-  </section>
+  </details>
 </main>
 
 <div class="pip" id="pip" hidden aria-label="Floating shadow preview">

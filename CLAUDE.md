@@ -13,6 +13,8 @@ A browser-only tool that turns a black-and-white picture into printable shadow-c
 ## Conventions
 - Units are millimetres. Geometry coordinates put the lamp axis at the origin, with z = height above the surface the shadow falls on (the wall, or the ground). The image's pixel y points down; the surface's y points up.
 - Engine-specific settings get `engines: [ENGINE_ID]` in `SETTINGS_SCHEMA`. `slider: [min, max]` adds a live slider; `panel: true` puts a checkbox or select in the slider panel; `affectsPicture: true` re-runs the picture cleanup.
+- `essential: true` puts a setting in Simple mode. `impactNotMeasured: true` keeps it out of the impact measurement (use it when the quick point-light preview can't see its effect).
+- Block layout styles live in `BLOCK_LAYOUT_STYLES` in `js/engines/standing-blocks.js` (strategy: makeSlices / splitRun / blockDepth / angleJitter / randomTurnLimitDeg).
 - New test pictures go in `js/test-pictures.js` (drawn in code on 1200 x 800; no image files). New suggested versions go in `js/presets.js`.
 - Judge changes by the "Run on all test pictures" scores (match / missing / extra), not by a single picture.
 - Downloads go through the artifact `downloads` capability, which allows only certain extensions, not `.stl`. That's why the STL ships inside a `.zip`.

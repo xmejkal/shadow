@@ -82,9 +82,9 @@ const elements = {
   presetGallery: document.getElementById('presetGallery'),
   testPictureSelect: document.getElementById('testPictureSelect'), setupName: document.getElementById('setupName'),
   savedSetups: document.getElementById('savedSetups'), pictureTestGallery: document.getElementById('pictureTestGallery'),
-  pictureTestSummary: document.getElementById('pictureTestSummary'), exportSetupsButton: document.getElementById('exportSetupsButton'),
+  pictureTestSummary: document.getElementById('pictureTestSummary'), settingsModeNote: document.getElementById('settingsModeNote'), exportSetupsButton: document.getElementById('exportSetupsButton'),
 };
-const state = { pictureTestRunToken: 0, quickPreviewPending: false, presetRunToken: 0, presetTimer: 0, activePresetId: null, settings: loadSettings(), sourceLuminance: null, target: null, ledPosition: null, design: null, simulation: null, triangles: null, view: 'target', regenerateTimer: 0, downloads: null };
+const state = { uiMode: 'simple', settingImpacts: null, sliderOrder: null, resortSlidersPending: true, impactRunToken: 0, impactTimer: 0, isSliderDragging: false, pictureTestRunToken: 0, quickPreviewPending: false, presetRunToken: 0, presetTimer: 0, activePresetId: null, settings: loadSettings(), sourceLuminance: null, target: null, ledPosition: null, design: null, simulation: null, triangles: null, view: 'target', regenerateTimer: 0, downloads: null };
 
 function loadSettings() {
   try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || '{}') }; }
@@ -96,10 +96,30 @@ function setStatus(message, isError = false) { elements.status.textContent = mes
 
 /** Fields without an `engines` list are shared by every engine. */
 const isFieldForEngine = (field, engineId) => !field.engines || field.engines.includes(engineId);
+/* ---------- Simple / All settings ---------- */
+const UI_MODE_STORAGE_KEY = 'shadow-art:ui-mode';
+const GROUPS_OPEN_BY_DEFAULT = ['Engine', 'Picture', 'Lamp', 'Blocks', 'Shade'];
+function readUiMode() { try { return localStorage.getItem(UI_MODE_STORAGE_KEY) === 'all' ? 'all' : 'simple'; } catch { return 'simple'; } }
+/** In Simple mode only `essential` fields (and the engine choice) are shown. */
+const isFieldShown = (field) => isFieldForEngine(field, state.settings.engineId) && (state.uiMode === 'all' || field.essential || field.type === 'engine');
+function setUiMode(mode) {
+  state.uiMode = mode;
+  try { localStorage.setItem(UI_MODE_STORAGE_KEY, mode); } catch { /* fine */ }
+  for (const button of document.querySelectorAll('[data-ui-mode]')) button.setAttribute('aria-pressed', String(button.dataset.uiMode === mode));
+  renderSettingsForm(); renderSliders();
+}
 function renderSettingsForm() {
-  const visibleFields = SETTINGS_SCHEMA.filter((field) => isFieldForEngine(field, state.settings.engineId));
+  const visibleFields = SETTINGS_SCHEMA.filter(isFieldShown);
   const groups = [...new Set(visibleFields.map((field) => field.group))];
-  elements.settingsForm.innerHTML = groups.map((group) => `<fieldset><legend>${group}</legend>${visibleFields.filter((field) => field.group === group).map(renderField).join('')}</fieldset>`).join('');
+  elements.settingsForm.innerHTML = groups.map((group) => {
+    const fieldsHtml = visibleFields.filter((field) => field.group === group).map(renderField).join('');
+    if (state.uiMode === 'simple') return `<fieldset><legend>${group}</legend>${fieldsHtml}</fieldset>`;
+    return `<details class="settings-group" ${GROUPS_OPEN_BY_DEFAULT.includes(group) ? 'open' : ''}><summary>${group}</summary>${fieldsHtml}</details>`;
+  }).join('');
+  const hiddenCount = SETTINGS_SCHEMA.filter((field) => isFieldForEngine(field, state.settings.engineId)).length - visibleFields.length;
+  elements.settingsModeNote.innerHTML = state.uiMode === 'simple'
+    ? `Showing the essentials. <button type="button" class="link-button" data-ui-mode-link="all">Show all ${hiddenCount ? `(${hiddenCount} more)` : ''}</button>, including photo cleanup and printing details.`
+    : 'All settings. Groups fold open and closed.';
 }
 function renderField(field) {
   const id = `setting-${field.key}`;
@@ -119,7 +139,7 @@ function onSettingsInput(event) {
   saveSettings();
   clearActivePreset();
   syncSliderToSetting(key);
-  if (key === 'engineId' && event.type === 'change') { renderSettingsForm(); renderSliders(); setView(state.view); }
+  if (key === 'engineId' && event.type === 'change') { requestSliderResort(); renderSettingsForm(); renderSliders(); setView(state.view); }
   if (key === 'darknessThreshold' && state.settings.autoThreshold) { state.settings.autoThreshold = false; syncSliderToSetting('autoThreshold'); }
   if (findField(key)?.affectsPicture) rebuildTargetMask();
   scheduleRegenerate();
@@ -140,6 +160,7 @@ function rasterizePicture(width, height, draw) {
   return { widthPx: canvas.width, heightPx: canvas.height, luminance, canvas };
 }
 function loadTargetFromDrawing(width, height, draw) {
+  requestSliderResort();
   const raster = rasterizePicture(width, height, draw);
   state.sourceLuminance = raster;
   state.sourceCanvas = raster.canvas;
@@ -179,7 +200,9 @@ function renderTestPictureSelect() {
   elements.testPictureSelect.innerHTML = '<option value="">Test pictures…</option>' + groups.map((group) =>
     `<optgroup label="${group}">${TEST_PICTURES.filter((picture) => picture.group === group).map((picture) => `<option value="${picture.id}">${picture.name}</option>`).join('')}</optgroup>`).join('');
 }
+function requestSliderResort() { state.resortSlidersPending = true; state.sliderOrder = null; state.settingImpacts = null; }
 function loadTestPicture(pictureId) {
+  requestSliderResort();
   const picture = TEST_PICTURES.find((candidate) => candidate.id === pictureId);
   if (!picture) return;
   const raster = rasterizeTestPicture(picture);
@@ -276,6 +299,7 @@ function regenerate() {
       const islandHint = state.settings.islandMode === 'show' && design.islandCount ? ` ${design.islandCount} floating island${design.islandCount > 1 ? 's' : ''} (red in the stencil): under Printing, remove them or add a backing skin.` : '';
       setStatus(`Done: ${(state.triangles.length / 9).toLocaleString()} triangles.${islandHint}`);
       schedulePresetPreviews();
+      scheduleImpactMeasurement();
     } catch (error) {
       state.design = null; state.simulation = null; state.triangles = null;
       drawWall(); renderStats(null);
@@ -313,17 +337,97 @@ function formatSettingValue(field, value) {
   return `${Number(value).toFixed(decimals)}${field.unit ? ` ${field.unit}` : ''}`;
 }
 const findField = (key) => SETTINGS_SCHEMA.find((candidate) => candidate.key === key);
+
+/* ---------- Setting impact: how much each slider changes the shadow right now ---------- */
+const IMPACT_SIMULATION_LONG_SIDE_PX = 120;
+const IMPACT_NUDGE_SHARE = 0.2;     // nudge each setting by 20 % of its slider range, both ways
+const IMPACT_REFRESH_DELAY_MS = 900;
+
+/** Dropdowns and switches first, then sliders by measured impact (largest first). */
+function orderByImpact(fields) {
+  const impact = (field) => (state.settingImpacts && field.key in state.settingImpacts ? state.settingImpacts[field.key] : -1);
+  const categorical = fields.filter((field) => field.type === 'check' || field.type === 'select');
+  const numeric = fields.filter((field) => !categorical.includes(field));
+  if (state.sliderOrder) numeric.sort((first, second) => state.sliderOrder.indexOf(first.key) - state.sliderOrder.indexOf(second.key));
+  else numeric.sort((first, second) => impact(second) - impact(first));
+  return [...categorical, ...numeric];
+}
+function impactBarPercent(key) {
+  if (!state.settingImpacts || !(key in state.settingImpacts)) return 0;
+  const largest = Math.max(1e-6, ...Object.values(state.settingImpacts));
+  return Math.round(Math.max(3, 100 * state.settingImpacts[key] / largest));
+}
+function countShadowPixels(simulation) { let count = 0; for (const lit of simulation.litFraction) if (lit < 0.5) count++; return count; }
+function countChangedShadowPixels(first, second) { let count = 0; for (let index = 0; index < first.litFraction.length; index++) if ((first.litFraction[index] < 0.5) !== (second.litFraction[index] < 0.5)) count++; return count; }
+
+function scheduleImpactMeasurement() {
+  clearTimeout(state.impactTimer);
+  state.impactTimer = setTimeout(measureSettingImpacts, IMPACT_REFRESH_DELAY_MS);
+}
+/** Nudges every slider setting of the current engine and measures how much of the shadow changes. One setting per tick. */
+function measureSettingImpacts() {
+  if (!state.target || !state.design) return;
+  const runToken = ++state.impactRunToken;
+  const engine = findEngine(state.settings.engineId);
+  const baseSettings = { ...state.settings }, target = state.target, ledPosition = state.ledPosition;
+  const simulate = (settings) => simulateShadow(engine.plan(settings, target, ledPosition), target, true, IMPACT_SIMULATION_LONG_SIDE_PX);
+  let baseline;
+  try { baseline = simulate(baseSettings); } catch { return; }
+  const shadowArea = Math.max(1, countShadowPixels(baseline));
+  // LED size only blurs edges; the quick point-light preview can't see that, so it gets no bar.
+  const fields = SETTINGS_SCHEMA.filter((field) => field.slider && !field.affectsPicture && !field.impactNotMeasured && isFieldForEngine(field, engine.id));
+  const impacts = {};
+  const measureNext = (fieldIndex) => {
+    if (runToken !== state.impactRunToken) return;
+    if (fieldIndex >= fields.length) { finishImpactMeasurement(impacts); return; }
+    const field = fields[fieldIndex];
+    const [minimum, maximum] = field.slider;
+    const nudge = (maximum - minimum) * IMPACT_NUDGE_SHARE;
+    let largestChange = 0;
+    for (const direction of [-1, 1]) {
+      const value = Math.min(maximum, Math.max(minimum, Math.round((baseSettings[field.key] + direction * nudge) / field.step) * field.step));
+      if (value === baseSettings[field.key]) continue;
+      try { largestChange = Math.max(largestChange, countChangedShadowPixels(baseline, simulate({ ...baseSettings, [field.key]: value })) / shadowArea); }
+      catch { largestChange = Math.max(largestChange, 1); } // the nudge breaks the design: that is a big impact
+    }
+    impacts[field.key] = largestChange;
+    setTimeout(() => measureNext(fieldIndex + 1), 0);
+  };
+  measureNext(0);
+}
+function finishImpactMeasurement(impacts) {
+  state.settingImpacts = impacts;
+  if (state.resortSlidersPending && !state.isSliderDragging) {
+    state.sliderOrder = null; // re-sort once per engine or picture, so sliders don't jump around while tuning
+    const numericKeys = Object.keys(impacts).sort((first, second) => impacts[second] - impacts[first]);
+    state.sliderOrder = numericKeys.concat(SETTINGS_SCHEMA.filter((field) => field.slider && !(field.key in impacts)).map((field) => field.key));
+    state.resortSlidersPending = false;
+    renderSliders();
+    return;
+  }
+  for (const key of Object.keys(impacts)) {
+    const bar = document.getElementById(`impact-${key}`);
+    if (bar) bar.style.width = `${impactBarPercent(key)}%`;
+  }
+  const footerText = elements.sliders.querySelector('.sliders-footer span');
+  if (footerText) footerText.textContent = 'Sorted by how much each one changes your shadow right now (orange bar).';
+}
 function renderSliders() {
   if (typeof renderLearningOptions === 'function' && !learning.isRunning) renderLearningOptions();
-  const panelFields = SETTINGS_SCHEMA.filter((field) => (field.slider || field.panel) && isFieldForEngine(field, state.settings.engineId));
+  const allPanelFields = SETTINGS_SCHEMA.filter((field) => (field.slider || field.panel) && isFieldForEngine(field, state.settings.engineId));
+  const panelFields = orderByImpact(allPanelFields.filter(isFieldShown));
+  const hiddenCount = allPanelFields.length - panelFields.length;
+  const footer = `<div class="sliders-footer"><span>${state.settingImpacts ? 'Sorted by how much each one changes your shadow right now (orange bar).' : 'Measuring how much each setting changes your shadow…'}</span>` +
+    (hiddenCount ? `<button type="button" class="link-button" data-ui-mode-link="all">Show ${hiddenCount} more controls</button>` : state.uiMode === 'all' ? '<button type="button" class="link-button" data-ui-mode-link="simple">Show only the essentials</button>' : '') + '</div>';
   elements.sliders.innerHTML = panelFields.map((field) => {
     if (field.type === 'check') return `<label class="slider slider-check"><input type="checkbox" id="slider-${field.key}" data-key="${field.key}" ${state.settings[field.key] ? 'checked' : ''}><span>${field.label}</span></label>`;
     if (field.type === 'select') return `<label class="slider"><span>${field.label}</span><select id="slider-${field.key}" data-key="${field.key}">${field.options.map(([optionValue, text]) => `<option value="${optionValue}" ${optionValue === state.settings[field.key] ? 'selected' : ''}>${text}</option>`).join('')}</select></label>`;
     const [sliderMin, sliderMax] = field.slider;
     const value = Math.min(sliderMax, Math.max(sliderMin, state.settings[field.key]));
-    return `<label class="slider"><span>${field.label}<output id="slider-output-${field.key}">${formatSettingValue(field, state.settings[field.key])}</output></span>` +
+    const impactBar = field.affectsPicture || field.impactNotMeasured ? '' : `<span class="impact"><i id="impact-${field.key}" style="width:${impactBarPercent(field.key)}%"></i></span>`;
+    return `<label class="slider"><span>${field.label}<output id="slider-output-${field.key}">${formatSettingValue(field, state.settings[field.key])}</output></span>${impactBar}` +
       `<input type="range" id="slider-${field.key}" data-key="${field.key}" min="${sliderMin}" max="${sliderMax}" step="${field.step}" value="${value}"></label>`;
-  }).join('');
+  }).join('') + footer;
 }
 function syncSliderToSetting(key) {
   if (typeof renderLearningOptions === 'function' && !learning.isRunning) renderLearningOptions();
@@ -757,6 +861,10 @@ async function downloadStl() {
 }
 
 /* ---------- Wiring ---------- */
+state.uiMode = readUiMode();
+for (const button of document.querySelectorAll('[data-ui-mode]')) button.addEventListener('click', () => setUiMode(button.dataset.uiMode));
+document.addEventListener('click', (event) => { const link = event.target.closest('[data-ui-mode-link]'); if (link) setUiMode(link.dataset.uiModeLink); });
+for (const button of document.querySelectorAll('[data-ui-mode]')) button.setAttribute('aria-pressed', String(button.dataset.uiMode === state.uiMode));
 renderSettingsForm();
 elements.settingsForm.addEventListener('input', onSettingsInput);
 elements.settingsForm.addEventListener('change', onSettingsInput);
@@ -764,6 +872,9 @@ renderSliders();
 renderPresetGallery();
 elements.presetGallery.addEventListener('click', (event) => { const card = event.target.closest('[data-preset]'); if (card) applyPreset(card.dataset.preset); });
 elements.sliders.addEventListener('input', onSliderInput);
+elements.sliders.addEventListener('pointerdown', () => { state.isSliderDragging = true; });
+window.addEventListener('pointerup', () => { state.isSliderDragging = false; });
+window.addEventListener('pointercancel', () => { state.isSliderDragging = false; });
 elements.sliders.addEventListener('change', onSliderInput);
 document.querySelectorAll('[data-view]').forEach((button) => button.addEventListener('click', () => setView(button.dataset.view)));
 renderTestPictureSelect();

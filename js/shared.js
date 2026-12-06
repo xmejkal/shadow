@@ -38,47 +38,52 @@ const DEFAULT_SETTINGS = {
   // Standing blocks
   blockSectorCount: 120, blockDepthMm: 6, minBlockHeightMm: 1.5, maxBlockHeightMm: 90,
   lampKeepOutRadiusMm: 20, minShadowLengthMm: 3, blockShape: 'box', blockWidthPercent: 100, maxBlockRotationDeg: 0,
+  blockLayoutStyle: 'organic', layoutRandomness: 0.6, layoutSeed: 1,
   includeGroundPlate: true, groundPlateThicknessMm: 2,
 };
 
 /** Form schema, grouped by fieldset. Fields without `engines` are shared by every engine.
- *  Fields with `slider: [min, max]` also get a live slider under the wall preview. */
+ *  Fields with `slider: [min, max]` also get a live slider under the wall preview.
+ *  `essential: true` fields are the only ones shown in Simple mode. */
 const SETTINGS_SCHEMA = [
   { group: 'Engine', key: 'engineId', type: 'engine' },
-  { group: 'Picture', key: 'wallImageWidthMm', slider: [100, 1200], label: 'Picture width on the surface', unit: 'mm', min: 50, max: 3000, step: 10 },
-  { group: 'Picture', key: 'darknessThreshold', affectsPicture: true, slider: [0.1, 0.9], label: 'Dark threshold', hint: '0 to 1; darker than this becomes shadow', min: 0.05, max: 0.95, step: 0.05 },
-  { group: 'Picture', key: 'shadowBias', slider: [0, 1], label: 'Missing vs. extra shadow', hint: '0 = never extra shadow, 1 = never missing shadow', min: 0, max: 1, step: 0.05,
+  { group: 'Picture', key: 'wallImageWidthMm', essential: true, slider: [100, 1200], label: 'Picture width on the surface', unit: 'mm', min: 50, max: 3000, step: 10 },
+  { group: 'Picture', key: 'darknessThreshold', essential: true, affectsPicture: true, slider: [0.1, 0.9], label: 'Dark threshold', hint: '0 to 1; darker than this becomes shadow', min: 0.05, max: 0.95, step: 0.05 },
+  { group: 'Picture', key: 'shadowBias', essential: true, slider: [0, 1], label: 'Missing vs. extra shadow', hint: '0 = never extra shadow, 1 = never missing shadow', min: 0, max: 1, step: 0.05,
     formatValue: (value) => `${value < 0.35 ? 'avoid extra' : value > 0.65 ? 'avoid missing' : 'balanced'} ${value.toFixed(2)}` },
-  { group: 'Picture', key: 'invertImage', affectsPicture: true, panel: true, type: 'check', label: 'Invert (light parts become shadow)' },
+  { group: 'Picture', key: 'invertImage', essential: true, affectsPicture: true, panel: true, type: 'check', label: 'Invert (light parts become shadow)' },
   { group: 'Photo cleanup', key: 'autoThreshold', affectsPicture: true, panel: true, type: 'check', label: 'Pick the dark threshold automatically' },
   { group: 'Photo cleanup', key: 'lightingCorrectionPx', affectsPicture: true, slider: [0, 150], label: 'Even out lighting', hint: 'for photos: removes shading across the paper (0 = off)', unit: 'px', min: 0, max: 300, step: 5 },
   { group: 'Photo cleanup', key: 'pictureBlurPx', affectsPicture: true, slider: [0, 6], label: 'Smooth noise', unit: 'px', min: 0, max: 20, step: 1 },
   { group: 'Photo cleanup', key: 'growShrinkPx', affectsPicture: true, slider: [-6, 6], label: 'Thicken (+) or thin (-) lines', unit: 'px', min: -20, max: 20, step: 1 },
   { group: 'Photo cleanup', key: 'removeSpecksPx', affectsPicture: true, slider: [0, 40], label: 'Remove specks smaller than', unit: 'px', min: 0, max: 200, step: 1 },
   { group: 'Photo cleanup', key: 'fillEnclosedAreas', affectsPicture: true, panel: true, type: 'check', label: 'Fill outlines into solid shapes' },
-  { group: 'Lamp', key: 'ledDistanceMm', slider: [30, 400], label: 'LED height above the surface', hint: 'the wall or the ground the shadow falls on', unit: 'mm', min: 10, max: 1000, step: 5 },
-  { group: 'Lamp', key: 'ledEmitterSizeMm', slider: [0, 8], label: 'LED emitter size', hint: 'bigger means softer edges', unit: 'mm', min: 0, max: 20, step: 0.1 },
+  { group: 'Lamp', key: 'ledDistanceMm', essential: true, slider: [30, 400], label: 'LED height above the surface', hint: 'the wall or the ground the shadow falls on', unit: 'mm', min: 10, max: 1000, step: 5 },
+  { group: 'Lamp', key: 'ledEmitterSizeMm', impactNotMeasured: true, slider: [0, 8], label: 'LED emitter size', hint: 'bigger means softer edges', unit: 'mm', min: 0, max: 20, step: 0.1 },
   { group: 'Lamp', key: 'realisticFalloff', type: 'check', label: 'Realistic brightness (dimmer far from the lamp)' },
 
-  { group: 'Shade', engines: ONLY_CYLINDER, key: 'tubeRadiusMm', slider: [10, 80], label: 'Tube inner radius', unit: 'mm', min: 5, max: 300, step: 1 },
+  { group: 'Shade', engines: ONLY_CYLINDER, key: 'tubeRadiusMm', essential: true, slider: [10, 80], label: 'Tube inner radius', unit: 'mm', min: 5, max: 300, step: 1 },
   { group: 'Shade', engines: ONLY_CYLINDER, key: 'wallThicknessMm', slider: [0.6, 3], label: 'Wall thickness', unit: 'mm', min: 0.4, max: 6, step: 0.1 },
-  { group: 'Shade', engines: ONLY_CYLINDER, key: 'cellSizeMm', slider: [0.3, 3], label: 'Cut-out resolution', hint: 'about your nozzle width', unit: 'mm', min: 0.2, max: 5, step: 0.05 },
+  { group: 'Shade', engines: ONLY_CYLINDER, key: 'cellSizeMm', essential: true, slider: [0.3, 3], label: 'Cut-out resolution', hint: 'about your nozzle width', unit: 'mm', min: 0.2, max: 5, step: 0.05 },
   { group: 'Shade', engines: ONLY_CYLINDER, key: 'baseHeightMm', slider: [0, 20], label: 'Base ring height', unit: 'mm', min: 0, max: 50, step: 0.5 },
   { group: 'Shade', engines: ONLY_CYLINDER, key: 'rimHeightMm', slider: [0.4, 10], label: 'Top rim height', unit: 'mm', min: 0.4, max: 20, step: 0.2 },
-  { group: 'Printing', engines: ONLY_CYLINDER, key: 'islandMode', type: 'select', label: 'Floating islands', options: [['show', 'Show them in red'], ['remove', 'Remove them'], ['skin', 'Add thin backing skin (print in clear)']] },
+  { group: 'Printing', engines: ONLY_CYLINDER, key: 'islandMode', essential: true, type: 'select', label: 'Floating islands', options: [['show', 'Show them in red'], ['remove', 'Remove them'], ['skin', 'Add thin backing skin (print in clear)']] },
   { group: 'Printing', engines: ONLY_CYLINDER, key: 'skinThicknessMm', label: 'Backing skin thickness', unit: 'mm', min: 0.2, max: 2, step: 0.1 },
   { group: 'Printing', engines: ONLY_CYLINDER, key: 'supportRibCount', label: 'Support ribs if the rim floats', hint: 'only added when needed', min: 1, max: 12, step: 1 },
   { group: 'Printing', engines: ONLY_CYLINDER, key: 'supportRibWidthMm', label: 'Support rib width', unit: 'mm', min: 0.4, max: 5, step: 0.1 },
   { group: 'Printing', engines: ONLY_CYLINDER, key: 'includeLedBridge', type: 'check', label: 'Add LED bridge (holds LED facing the wall)' },
   { group: 'Printing', engines: ONLY_CYLINDER, key: 'ledBodyHeightMm', label: 'LED + board height', unit: 'mm', min: 0.5, max: 20, step: 0.5 },
 
-  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'blockSectorCount', slider: [24, 360], label: 'Blocks around the circle', hint: 'more means finer detail, thinner blocks', min: 12, max: 720, step: 1 },
-  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'blockShape', panel: true, type: 'select', label: 'Obstacle shape', options: [['box', 'Rectangular blocks'], ['cylinder', 'Round posts']] },
+  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'blockSectorCount', essential: true, slider: [24, 360], label: 'Blocks around the circle', hint: 'more means finer detail, thinner blocks', min: 12, max: 720, step: 1 },
+  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'blockLayoutStyle', essential: true, panel: true, type: 'select', label: 'Layout style', options: [['organic', 'Organic (random)'], ['regular', 'Regular rings']] },
+  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'layoutRandomness', essential: true, slider: [0, 1], label: 'Randomness', hint: 'organic style only: 0 = regular, 1 = wild', min: 0, max: 1, step: 0.05 },
+  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'layoutSeed', essential: true, slider: [1, 99], label: 'Random pattern number', hint: 'try another to reshuffle the layout', min: 1, max: 9999, step: 1 },
+  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'blockShape', essential: true, panel: true, type: 'select', label: 'Obstacle shape', options: [['box', 'Rectangular blocks'], ['cylinder', 'Round posts']] },
   { group: 'Blocks', engines: ONLY_BLOCKS, key: 'blockWidthPercent', slider: [30, 150], label: 'Block thickness (share of its slice)', hint: 'under 100 % leaves light gaps, over 100 % overlaps', unit: '%', min: 10, max: 200, step: 5 },
   { group: 'Blocks', engines: ONLY_BLOCKS, key: 'maxBlockRotationDeg', slider: [0, 60], label: 'Max turn away from the lamp', hint: 'each block picks the best angle within this limit (boxes only)', unit: '°', min: 0, max: 90, step: 5 },
   { group: 'Blocks', engines: ONLY_BLOCKS, key: 'blockDepthMm', slider: [2, 30], label: 'Block depth (toward the lamp)', unit: 'mm', min: 1, max: 50, step: 0.5 },
   { group: 'Blocks', engines: ONLY_BLOCKS, key: 'minBlockHeightMm', slider: [0.4, 30], label: 'Shortest block', unit: 'mm', min: 0.4, max: 50, step: 0.1 },
-  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'maxBlockHeightMm', slider: [10, 300], label: 'Tallest block', hint: 'kept below the LED', unit: 'mm', min: 2, max: 900, step: 1 },
+  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'maxBlockHeightMm', essential: true, slider: [10, 300], label: 'Tallest block', hint: 'kept below the LED', unit: 'mm', min: 2, max: 900, step: 1 },
   { group: 'Blocks', engines: ONLY_BLOCKS, key: 'lampKeepOutRadiusMm', slider: [0, 100], label: 'Keep clear around the lamp', unit: 'mm', min: 0, max: 300, step: 1 },
   { group: 'Blocks', engines: ONLY_BLOCKS, key: 'minShadowLengthMm', slider: [1, 20], label: 'Ignore shadow bits shorter than', unit: 'mm', min: 0.5, max: 50, step: 0.5 },
   { group: 'Printing', engines: ONLY_BLOCKS, key: 'includeGroundPlate', type: 'check', label: 'Ground plate under the blocks (one printed piece)' },
@@ -165,6 +170,12 @@ function makeLedSampleOffsets(emitterSizeMm) {
     const angle = index * GOLDEN_ANGLE_RAD;
     return [distance * Math.cos(angle), distance * Math.sin(angle)];
   });
+}
+
+/** Small deterministic random generator (LCG): same seed, same sequence. */
+function createSeededRandom(seed) {
+  let value = seed >>> 0;
+  return () => { value = (value * 1664525 + 1013904223) >>> 0; return value / 4294967296; };
 }
 
 /**

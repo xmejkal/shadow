@@ -7,11 +7,6 @@ const TEST_PICTURE_HEIGHT = 800;
 const INK = '#000';
 const PAPER = '#fff';
 
-/** Small deterministic random generator so "hand-drawn" wobble looks the same every time. */
-function createSeededRandom(seed) {
-  let value = seed >>> 0;
-  return () => { value = (value * 1664525 + 1013904223) >>> 0; return value / 4294967296; };
-}
 
 /** Polyline through points with a slight hand-drawn wobble. */
 function strokeWobblyPath(context, points, lineWidth, random, wobble = 4) {
