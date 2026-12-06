@@ -40,7 +40,28 @@ header p{margin:8px 0 0;color:var(--muted);max-width:70ch}
 .slider span{display:flex;justify-content:space-between;gap:8px}
 .slider output{font-weight:600;color:#ffb54a;white-space:nowrap}
 .slider input{width:100%;min-height:36px;accent-color:#ffb54a;cursor:pointer}
+.slider select{width:100%;font:15px Inter,sans-serif;padding:6px 8px;border-radius:8px;border:1px solid #474a52;background:#2d3036;color:#ece9e3;min-height:36px}
+.slider-check{display:flex;align-items:center;gap:10px;min-height:44px}
+.slider-check input{width:20px;min-height:20px;height:20px}
 .slider input:focus-visible{outline:3px solid #ffb54a;outline-offset:2px}
+.btn.small{min-height:36px;padding:6px 12px;font-size:14px}
+.save-row{display:flex;gap:8px}
+.save-row input{flex:1;font:16px Inter,sans-serif;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+#savedSetups{list-style:none;margin:8px 0;padding:0;display:grid;gap:6px;max-height:220px;overflow-y:auto}
+#savedSetups li{display:flex;gap:6px;align-items:center}
+#savedSetups li span{flex:1;font-size:14px;overflow-wrap:anywhere}
+#savedSetups li small{display:block;color:var(--muted);font-size:13px}
+#savedSetups li.empty{color:var(--muted);font-size:14px}
+.presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.preset{position:relative;display:grid;gap:3px;align-content:start;text-align:left;padding:8px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;font:14px/1.35 Inter,sans-serif;min-height:44px}
+.preset:hover{border-color:var(--accent)}
+.preset[aria-pressed=true]{outline:3px solid var(--accent);outline-offset:-1px}
+.preset canvas{width:100%;height:auto;border-radius:6px;background:var(--plaster);margin-bottom:4px}
+.preset-name{font:600 15px Archivo,Inter,sans-serif}
+.preset-engine,.preset-description{color:var(--muted);font-size:13px}
+.preset-facts{font-weight:600;font-size:13px}
+.preset-facts.bad{color:var(--warn);font-weight:500}
+.preset-badge{position:absolute;top:14px;left:14px;background:var(--accent);color:var(--accent-ink);font:600 12px Inter,sans-serif;padding:3px 8px;border-radius:999px}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:#bdbab3;margin:6px 2px 0}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .controls{display:grid;gap:14px}
@@ -92,7 +113,8 @@ code{font-size:14px;overflow-wrap:anywhere}
     <section aria-label="Wall preview">
       <div class="wall">
         <div class="tabs" role="group" aria-label="Wall view">
-          <button type="button" data-view="target" aria-pressed="true">Target picture</button>
+          <button type="button" data-view="original" aria-pressed="false">Original photo</button>
+          <button type="button" data-view="target" aria-pressed="true">Wanted shadow</button>
           <button type="button" data-view="shadow" aria-pressed="false">Simulated shadow</button>
           <button type="button" data-view="diff" aria-pressed="false">Differences</button>
         </div>
@@ -106,9 +128,16 @@ code{font-size:14px;overflow-wrap:anywhere}
     <aside class="card controls" aria-label="Settings">
       <div class="btns">
         <label class="btn file">Load picture (PNG, JPG, SVG)<input type="file" id="fileInput" accept="image/*,.svg"></label>
-        <button type="button" class="btn" data-sample="bird">Sample: bird</button>
-        <button type="button" class="btn" data-sample="moon">Sample: moon and stars</button>
+        <select id="testPictureSelect" aria-label="Load a built-in test picture" style="grid-column:auto;width:auto;flex:1 1 180px"></select>
+        <button type="button" class="btn" id="photoCleanupButton">Auto-clean photo</button>
       </div>
+      <fieldset class="saved-setups">
+        <legend>Saved setups</legend>
+        <div class="save-row"><input type="text" id="setupName" placeholder="Name these settings" aria-label="Name for this setup" maxlength="60"><button type="button" class="btn" id="saveSetupButton">Save</button></div>
+        <ul id="savedSetups"></ul>
+        <div class="btns"><button type="button" class="btn small" id="exportSetupsButton" hidden>Export all</button><label class="btn small file">Import file<input type="file" id="importSetupsInput" accept=".json,application/json"></label></div>
+        <p class="note" style="margin:4px 0 0">Saved in this browser only. Export to keep or share them.</p>
+      </fieldset>
       <form id="settingsForm" onsubmit="return false"></form>
       <p class="status" id="status" role="status"></p>
       <div class="btns">
@@ -117,6 +146,18 @@ code{font-size:14px;overflow-wrap:anywhere}
       <p class="note" id="downloadNote"></p>
     </aside>
   </div>
+
+  <section class="card" style="margin-top:20px" aria-label="Suggested versions">
+    <h2>Suggested versions</h2>
+    <p class="note" style="margin:0 0 12px">Ten ready-made setups across both engines, previewed with your picture and lamp position. "Match" is how much of the shadow lands where the picture is dark. Click one to use it, then fine-tune with the sliders.</p>
+    <div class="presets" id="presetGallery"></div>
+  </section>
+
+  <section class="card" style="margin-top:20px" aria-label="Try settings on all test pictures">
+    <h2>Try these settings on every test picture</h2>
+    <div class="btns" style="align-items:center;margin-bottom:12px"><button type="button" class="btn primary" id="runPictureTestsButton">Run on all test pictures</button><p class="note" id="pictureTestSummary" style="margin:0">Checks how well the current engine and settings handle simple shapes, thin lines, outlines and a noisy photo.</p></div>
+    <div class="presets" id="pictureTestGallery"></div>
+  </section>
 
   <section class="card" style="margin-top:20px" aria-label="Result summary">
     <h2>The result</h2>
@@ -149,6 +190,9 @@ code{font-size:14px;overflow-wrap:anywhere}
 <script src="js/shared.js"></script>
 <script src="js/engines/cylinder-stencil.js"></script>
 <script src="js/engines/standing-blocks.js"></script>
+<script src="js/picture-cleanup.js"></script>
+<script src="js/test-pictures.js"></script>
+<script src="js/presets.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

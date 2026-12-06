@@ -12,8 +12,8 @@ const findEngine = (engineId) => SHADE_ENGINES.find((engine) => engine.id === en
  * Renders what the surface would show. Quick mode (slider dragging) uses a smaller image
  * and a single point-light sample so it keeps up with the pointer.
  */
-function simulateShadow(design, target, isQuick = false) {
-  const longSidePx = isQuick ? QUICK_PREVIEW_LONG_SIDE_PX : SIMULATION_LONG_SIDE_PX;
+function simulateShadow(design, target, isQuick = false, longSideOverridePx = 0) {
+  const longSidePx = longSideOverridePx || (isQuick ? QUICK_PREVIEW_LONG_SIDE_PX : SIMULATION_LONG_SIDE_PX);
   const scale = longSidePx / Math.max(target.widthPx, target.heightPx);
   const width = Math.max(1, Math.round(target.widthPx * scale)), height = Math.max(1, Math.round(target.heightPx * scale));
   const ledSamples = isQuick ? [[0, 0]] : makeLedSampleOffsets(design.settings.ledEmitterSizeMm);
@@ -41,6 +41,32 @@ function simulateShadow(design, target, isQuick = false) {
   return { width, height, scale, litFraction, brightness };
 }
 
+/**
+ * Compares the simulated shadow with the picture.
+ * match: shared shadow / shadow in either (intersection over union, 1 = perfect);
+ * missing / extra: shadow the picture wants but doesn't get, and shadow it gets but doesn't want,
+ * both as a share of the wanted shadow area.
+ */
+function compareShadowWithPicture(simulation, target) {
+  let shadowInBoth = 0, shadowInEither = 0, wantedShadow = 0, missingShadow = 0, extraShadow = 0;
+  for (let y = 0; y < simulation.height; y++) {
+    for (let x = 0; x < simulation.width; x++) {
+      const wantsShadow = isTargetDarkAt(target, (x + 0.5) / simulation.scale, (y + 0.5) / simulation.scale);
+      const hasShadow = simulation.litFraction[y * simulation.width + x] < 0.5;
+      if (wantsShadow && hasShadow) shadowInBoth++;
+      if (wantsShadow || hasShadow) shadowInEither++;
+      if (wantsShadow) wantedShadow++;
+      if (wantsShadow && !hasShadow) missingShadow++;
+      if (hasShadow && !wantsShadow) extraShadow++;
+    }
+  }
+  return {
+    match: shadowInEither ? shadowInBoth / shadowInEither : 0,
+    missing: wantedShadow ? missingShadow / wantedShadow : 0,
+    extra: wantedShadow ? extraShadow / wantedShadow : 0,
+  };
+}
+
 /* ------------------------------------------------------------------ *
  * App state and UI
  * ------------------------------------------------------------------ */
@@ -53,8 +79,12 @@ const elements = {
   viewerNote: document.getElementById('viewerNote'), mapTitle: document.getElementById('mapTitle'),
   mapCaption: document.getElementById('mapCaption'), mapLegend: document.getElementById('mapLegend'),
   limits: document.getElementById('limits'), sliders: document.getElementById('sliders'),
+  presetGallery: document.getElementById('presetGallery'),
+  testPictureSelect: document.getElementById('testPictureSelect'), setupName: document.getElementById('setupName'),
+  savedSetups: document.getElementById('savedSetups'), pictureTestGallery: document.getElementById('pictureTestGallery'),
+  pictureTestSummary: document.getElementById('pictureTestSummary'), exportSetupsButton: document.getElementById('exportSetupsButton'),
 };
-const state = { quickPreviewPending: false, settings: loadSettings(), sourceLuminance: null, target: null, ledPosition: null, design: null, simulation: null, triangles: null, view: 'target', regenerateTimer: 0, downloads: null };
+const state = { pictureTestRunToken: 0, quickPreviewPending: false, presetRunToken: 0, presetTimer: 0, activePresetId: null, settings: loadSettings(), sourceLuminance: null, target: null, ledPosition: null, design: null, simulation: null, triangles: null, view: 'target', regenerateTimer: 0, downloads: null };
 
 function loadSettings() {
   try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || '{}') }; }
@@ -87,14 +117,17 @@ function onSettingsInput(event) {
   else if (input.tagName === 'SELECT') state.settings[key] = input.value;
   else { const number = parseFloat(input.value); if (!Number.isFinite(number)) return; state.settings[key] = number; }
   saveSettings();
+  clearActivePreset();
   syncSliderToSetting(key);
   if (key === 'engineId' && event.type === 'change') { renderSettingsForm(); renderSliders(); setView(state.view); }
-  if (key === 'darknessThreshold' || key === 'invertImage') rebuildTargetMask();
+  if (key === 'darknessThreshold' && state.settings.autoThreshold) { state.settings.autoThreshold = false; syncSliderToSetting('autoThreshold'); }
+  if (findField(key)?.affectsPicture) rebuildTargetMask();
   scheduleRegenerate();
 }
 
 /* ---------- Loading pictures ---------- */
-function loadTargetFromDrawing(width, height, draw) {
+/** Draws a picture onto a white canvas (longest side <= MAX_IMAGE_SIDE_PX) and returns its luminance. */
+function rasterizePicture(width, height, draw) {
   const scale = Math.min(1, MAX_IMAGE_SIDE_PX / Math.max(width, height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(width * scale)); canvas.height = Math.max(1, Math.round(height * scale));
@@ -104,29 +137,24 @@ function loadTargetFromDrawing(width, height, draw) {
   const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
   const luminance = new Float32Array(canvas.width * canvas.height);
   for (let index = 0; index < luminance.length; index++) luminance[index] = (0.2126 * pixels[index * 4] + 0.7152 * pixels[index * 4 + 1] + 0.0722 * pixels[index * 4 + 2]) / 255;
-  state.sourceLuminance = { widthPx: canvas.width, heightPx: canvas.height, luminance };
-  state.ledPosition = { xPx: canvas.width / 2, yPx: canvas.height / 2 };
-  elements.wallCanvas.width = canvas.width; elements.wallCanvas.height = canvas.height;
+  return { widthPx: canvas.width, heightPx: canvas.height, luminance, canvas };
+}
+function loadTargetFromDrawing(width, height, draw) {
+  const raster = rasterizePicture(width, height, draw);
+  state.sourceLuminance = raster;
+  state.sourceCanvas = raster.canvas;
+  state.ledPosition = { xPx: raster.widthPx / 2, yPx: raster.heightPx / 2 };
+  elements.wallCanvas.width = raster.widthPx; elements.wallCanvas.height = raster.heightPx;
   rebuildTargetMask();
   setView('target');
   scheduleRegenerate(0);
-}
-function rebuildTargetMask() {
-  const source = state.sourceLuminance;
-  if (!source) return;
-  const darkMask = new Uint8Array(source.luminance.length);
-  for (let index = 0; index < darkMask.length; index++) {
-    const isDark = 1 - source.luminance[index] >= state.settings.darknessThreshold;
-    darkMask[index] = isDark !== state.settings.invertImage ? 1 : 0;
-  }
-  state.target = { widthPx: source.widthPx, heightPx: source.heightPx, darkMask };
 }
 function loadImageFile(file) {
   const url = URL.createObjectURL(file);
   const image = new Image();
   image.onload = () => {
     const width = image.naturalWidth || 1000, height = image.naturalHeight || 750;
-    try { loadTargetFromDrawing(width, height, (context, w, h) => context.drawImage(image, 0, 0, w, h)); setStatus(`Loaded ${file.name}.`); }
+    try { loadTargetFromDrawing(width, height, (context, w, h) => context.drawImage(image, 0, 0, w, h)); setStatus(`Loaded ${file.name}. Photo of a drawing? Try "Auto-clean photo".`); }
     catch { setStatus('Could not read that picture. Try a PNG.', true); }
     URL.revokeObjectURL(url);
   };
@@ -134,50 +162,64 @@ function loadImageFile(file) {
   image.src = url;
 }
 
-const SAMPLE_DRAWINGS = {
-  bird: {
-    width: 1200, height: 800, ledAt: [0.45, 0.75],
-    draw(context, w, h) {
-      context.save(); context.scale(w / 1200, h / 800); context.fillStyle = '#000';
-      // Generic flying bird silhouette: body, raised wing, lower wing, tail, head.
-      context.fill(new Path2D('M300 470 C380 420 470 400 560 410 C640 418 700 440 760 430 C800 424 830 400 860 392 C890 386 915 398 930 414 C950 420 975 418 1000 424 C975 436 952 444 930 452 C905 480 860 500 800 508 C720 520 640 520 560 512 C470 504 380 500 300 470 Z'));
-      context.fill(new Path2D('M560 420 C560 330 600 220 690 140 C760 80 860 50 960 60 C890 100 820 160 770 240 C730 300 700 360 690 430 Z'));
-      context.fill(new Path2D('M600 500 C560 560 500 610 420 640 C470 590 500 550 520 505 Z'));
-      context.fill(new Path2D('M310 470 C250 440 190 440 130 420 C170 470 200 480 230 500 C190 520 150 560 120 600 C200 580 260 540 320 492 Z'));
-      context.fillStyle = '#fff'; context.beginPath(); context.arc(905, 418, 7, 0, 2 * Math.PI); context.fill();
-      context.restore();
-    },
-  },
-  moon: {
-    width: 1200, height: 800, ledAt: [0.5, 0.5],
-    draw(context, w, h) {
-      context.save(); context.scale(w / 1200, h / 800); context.fillStyle = '#000';
-      const crescent = new Path2D(); crescent.arc(330, 300, 170, 0, 2 * Math.PI);
-      context.fill(crescent);
-      context.fillStyle = '#fff'; context.beginPath(); context.arc(400, 250, 160, 0, 2 * Math.PI); context.fill();
-      context.fillStyle = '#000';
-      const stars = [[820, 200, 70], [980, 420, 45], [760, 560, 55], [1080, 160, 30], [560, 640, 35], [200, 620, 40]];
-      for (const [cx, cy, radius] of stars) {
-        const star = new Path2D();
-        for (let point = 0; point < 10; point++) {
-          const angle = -Math.PI / 2 + point * Math.PI / 5, distance = point % 2 ? radius * 0.42 : radius;
-          const x = cx + distance * Math.cos(angle), y = cy + distance * Math.sin(angle);
-          point ? star.lineTo(x, y) : star.moveTo(x, y);
-        }
-        star.closePath(); context.fill(star);
-      }
-      context.restore();
-    },
-  },
+/* ---------- Built-in test pictures (js/test-pictures.js) ---------- */
+const testPictureRasterCache = new Map();
+/** Draw function scaled from the 1200 x 800 design space to the canvas size. */
+const scaledTestPictureDraw = (picture) => (context, width, height) => {
+  context.save(); context.scale(width / TEST_PICTURE_WIDTH, height / TEST_PICTURE_HEIGHT);
+  picture.draw(context, TEST_PICTURE_WIDTH, TEST_PICTURE_HEIGHT);
+  context.restore();
 };
-function loadSample(sampleName) {
-  const sample = SAMPLE_DRAWINGS[sampleName];
-  loadTargetFromDrawing(sample.width, sample.height, sample.draw);
-  state.ledPosition = { xPx: elements.wallCanvas.width * sample.ledAt[0], yPx: elements.wallCanvas.height * sample.ledAt[1] };
-  setStatus(`Sample loaded. Sample picture: ${sampleName === 'bird' ? 'a flying bird' : 'a moon and stars'}.`);
+function rasterizeTestPicture(picture) {
+  if (!testPictureRasterCache.has(picture.id)) testPictureRasterCache.set(picture.id, rasterizePicture(TEST_PICTURE_WIDTH, TEST_PICTURE_HEIGHT, scaledTestPictureDraw(picture)));
+  return testPictureRasterCache.get(picture.id);
+}
+function renderTestPictureSelect() {
+  const groups = [...new Set(TEST_PICTURES.map((picture) => picture.group))];
+  elements.testPictureSelect.innerHTML = '<option value="">Test pictures…</option>' + groups.map((group) =>
+    `<optgroup label="${group}">${TEST_PICTURES.filter((picture) => picture.group === group).map((picture) => `<option value="${picture.id}">${picture.name}</option>`).join('')}</optgroup>`).join('');
+}
+function loadTestPicture(pictureId) {
+  const picture = TEST_PICTURES.find((candidate) => candidate.id === pictureId);
+  if (!picture) return;
+  const raster = rasterizeTestPicture(picture);
+  state.sourceLuminance = raster;
+  state.sourceCanvas = raster.canvas;
+  elements.wallCanvas.width = raster.widthPx; elements.wallCanvas.height = raster.heightPx;
+  state.ledPosition = { xPx: raster.widthPx * picture.ledAt[0], yPx: raster.heightPx * picture.ledAt[1] };
+  elements.testPictureSelect.value = pictureId;
+  rebuildTargetMask();
+  setView('target');
+  setStatus(`Test picture: ${picture.name}.`);
   scheduleRegenerate(0);
 }
 
+/** Re-runs the picture cleanup pipeline (js/picture-cleanup.js) into the wanted-shadow mask. */
+function rebuildTargetMask() {
+  const source = state.sourceLuminance;
+  if (!source) return;
+  const { darkMask, thresholdUsed } = buildDarkMask(source, state.settings);
+  state.target = { widthPx: source.widthPx, heightPx: source.heightPx, darkMask };
+  if (state.settings.autoThreshold) {
+    // Show the automatically chosen threshold on the slider and number box.
+    state.settings.darknessThreshold = Math.round(thresholdUsed * 100) / 100;
+    syncSliderToSetting('darknessThreshold');
+    const numberInput = document.getElementById('setting-darknessThreshold');
+    if (numberInput) numberInput.value = state.settings.darknessThreshold;
+  }
+}
+
+/** One-click settings that usually rescue a phone photo of a marker drawing. */
+const PHOTO_CLEANUP_SETTINGS = { autoThreshold: true, lightingCorrectionPx: 60, pictureBlurPx: 1, removeSpecksPx: 8, growShrinkPx: 1 };
+function applyPhotoCleanup() {
+  Object.assign(state.settings, PHOTO_CLEANUP_SETTINGS);
+  saveSettings();
+  renderSettingsForm(); renderSliders();
+  rebuildTargetMask();
+  setView('target');
+  setStatus('Photo cleanup applied: lighting evened out, threshold picked automatically, specks removed. Fine-tune with the sliders.');
+  scheduleRegenerate(0);
+}
 /* ---------- Generating ---------- */
 function scheduleRegenerate(delay = REGENERATE_DEBOUNCE_MS) {
   clearTimeout(state.regenerateTimer);
@@ -233,6 +275,7 @@ function regenerate() {
       drawWall();
       const islandHint = state.settings.islandMode === 'show' && design.islandCount ? ` ${design.islandCount} floating island${design.islandCount > 1 ? 's' : ''} (red in the stencil): under Printing, remove them or add a backing skin.` : '';
       setStatus(`Done: ${(state.triangles.length / 9).toLocaleString()} triangles.${islandHint}`);
+      schedulePresetPreviews();
     } catch (error) {
       state.design = null; state.simulation = null; state.triangles = null;
       drawWall(); renderStats(null);
@@ -241,10 +284,20 @@ function regenerate() {
     updateDownloadButton();
   }, 0));
 }
+function describeShadowComparison(comparison) {
+  const percent = (fraction) => `${Math.round(fraction * 100)} %`;
+  return [
+    { label: 'Match with picture', value: percent(comparison.match) },
+    { label: 'Shadow missing', value: percent(comparison.missing), isWarning: comparison.missing > 0.15 },
+    { label: 'Extra shadow', value: percent(comparison.extra), isWarning: comparison.extra > 0.15 },
+  ];
+}
 function renderStats(design) {
   if (!design) { elements.stats.innerHTML = ''; return; }
   const triangleCount = state.triangles ? state.triangles.length / 9 : null;
-  const rows = [...design.engine.summarize(design),
+  const rows = [
+    ...(state.simulation ? describeShadowComparison(compareShadowWithPicture(state.simulation, state.target)) : []),
+    ...design.engine.summarize(design),
     { label: 'Triangles', value: triangleCount === null ? 'updating…' : triangleCount.toLocaleString() },
     { label: 'STL size', value: triangleCount === null ? 'updating…' : `${((84 + triangleCount * 50) / 1048576).toFixed(1)} MB` }];
   elements.stats.innerHTML = rows.map((row) => `<div><dt>${row.label}</dt><dd class="${row.isWarning ? 'bad' : ''}">${row.value}</dd></div>`).join('');
@@ -254,12 +307,16 @@ function renderStats(design) {
 /* ---------- Live sliders under the wall preview ---------- */
 /** Formats a setting for the slider readout, e.g. "120 mm" or "0.45". */
 function formatSettingValue(field, value) {
+  if (field.formatValue) return field.formatValue(Number(value));
   const decimals = field.step >= 1 ? 0 : field.step >= 0.1 ? 1 : 2;
   return `${Number(value).toFixed(decimals)}${field.unit ? ` ${field.unit}` : ''}`;
 }
+const findField = (key) => SETTINGS_SCHEMA.find((candidate) => candidate.key === key);
 function renderSliders() {
-  const sliderFields = SETTINGS_SCHEMA.filter((field) => field.slider && isFieldForEngine(field, state.settings.engineId));
-  elements.sliders.innerHTML = sliderFields.map((field) => {
+  const panelFields = SETTINGS_SCHEMA.filter((field) => (field.slider || field.panel) && isFieldForEngine(field, state.settings.engineId));
+  elements.sliders.innerHTML = panelFields.map((field) => {
+    if (field.type === 'check') return `<label class="slider slider-check"><input type="checkbox" id="slider-${field.key}" data-key="${field.key}" ${state.settings[field.key] ? 'checked' : ''}><span>${field.label}</span></label>`;
+    if (field.type === 'select') return `<label class="slider"><span>${field.label}</span><select id="slider-${field.key}" data-key="${field.key}">${field.options.map(([optionValue, text]) => `<option value="${optionValue}" ${optionValue === state.settings[field.key] ? 'selected' : ''}>${text}</option>`).join('')}</select></label>`;
     const [sliderMin, sliderMax] = field.slider;
     const value = Math.min(sliderMax, Math.max(sliderMin, state.settings[field.key]));
     return `<label class="slider"><span>${field.label}<output id="slider-output-${field.key}">${formatSettingValue(field, state.settings[field.key])}</output></span>` +
@@ -267,24 +324,228 @@ function renderSliders() {
   }).join('');
 }
 function syncSliderToSetting(key) {
-  const field = SETTINGS_SCHEMA.find((candidate) => candidate.key === key);
+  const field = findField(key);
   const slider = document.getElementById(`slider-${key}`);
   if (!field || !slider) return;
+  if (field.type === 'check') { slider.checked = Boolean(state.settings[key]); return; }
   slider.value = state.settings[key];
+  if (field.type === 'select') return;
   document.getElementById(`slider-output-${key}`).textContent = formatSettingValue(field, state.settings[key]);
 }
 function onSliderInput(event) {
   const key = event.target.dataset.key;
   if (!key) return;
-  const field = SETTINGS_SCHEMA.find((candidate) => candidate.key === key);
-  state.settings[key] = parseFloat(event.target.value);
-  document.getElementById(`slider-output-${key}`).textContent = formatSettingValue(field, state.settings[key]);
-  const numberInput = document.getElementById(`setting-${key}`);
-  if (numberInput) numberInput.value = state.settings[key];
-  if (key === 'darknessThreshold') rebuildTargetMask();
-  if (state.view === 'target') setView('shadow'); // sliding is about seeing the shadow change
-  if (event.type === 'change') { saveSettings(); scheduleRegenerate(0); }
+  const field = findField(key);
+  const formInput = document.getElementById(`setting-${key}`);
+  if (field.type === 'check' || field.type === 'select') {
+    if (event.type !== 'change') return;
+    state.settings[key] = field.type === 'check' ? event.target.checked : event.target.value;
+    if (formInput) { if (field.type === 'check') formInput.checked = state.settings[key]; else formInput.value = state.settings[key]; }
+  } else {
+    state.settings[key] = parseFloat(event.target.value);
+    document.getElementById(`slider-output-${key}`).textContent = formatSettingValue(field, state.settings[key]);
+    if (formInput) formInput.value = state.settings[key];
+  }
+  if (key === 'darknessThreshold' && state.settings.autoThreshold) { state.settings.autoThreshold = false; syncSliderToSetting('autoThreshold'); const box = document.getElementById('setting-autoThreshold'); if (box) box.checked = false; }
+  if (field.affectsPicture) { rebuildTargetMask(); if (state.view === 'target' || state.view === 'original') { drawWall(); } }
+  if (state.view === 'target' && !field.affectsPicture) setView('shadow'); // sliding is about seeing the shadow change
+  if (event.type === 'change') { saveSettings(); clearActivePreset(); scheduleRegenerate(0); }
   else scheduleQuickPreview();
+}
+
+
+/* ---------- Suggested versions (preset gallery) ---------- */
+const PRESET_THUMBNAIL_LONG_SIDE_PX = 220;
+const PRESET_REFRESH_DELAY_MS = 600;
+
+function renderPresetGallery() {
+  elements.presetGallery.innerHTML = SHADE_PRESETS.map((preset) => `
+    <button type="button" class="preset" data-preset="${preset.id}" aria-pressed="${preset.id === state.activePresetId}">
+      <canvas id="preset-canvas-${preset.id}" width="220" height="147"></canvas>
+      <span class="preset-name">${preset.name}</span>
+      <span class="preset-engine">${findEngine(preset.engineId).label}</span>
+      <span class="preset-description">${preset.description}</span>
+      <span class="preset-facts" id="preset-facts-${preset.id}">Working…</span>
+    </button>`).join('');
+}
+
+/** Settings a preset would produce: current settings with the preset's keys on top. */
+const settingsForPreset = (preset) => ({ ...state.settings, ...preset.settings, engineId: preset.engineId });
+
+function schedulePresetPreviews() {
+  clearTimeout(state.presetTimer);
+  state.presetTimer = setTimeout(computePresetPreviews, PRESET_REFRESH_DELAY_MS);
+}
+
+/** Computes one preset per frame so the page stays responsive; a newer run cancels an older one. */
+function computePresetPreviews() {
+  if (!state.target) return;
+  const runToken = ++state.presetRunToken;
+  const results = [];
+  const computeNext = (presetIndex) => {
+    if (runToken !== state.presetRunToken) return;
+    if (presetIndex >= SHADE_PRESETS.length) { markBestPreset(results); return; }
+    const preset = SHADE_PRESETS[presetIndex];
+    const factsElement = document.getElementById(`preset-facts-${preset.id}`);
+    try {
+      const engine = findEngine(preset.engineId);
+      const design = engine.plan(settingsForPreset(preset), state.target, state.ledPosition);
+      const simulation = simulateShadow(design, state.target, true, PRESET_THUMBNAIL_LONG_SIDE_PX);
+      const { match } = compareShadowWithPicture(simulation, state.target);
+      results.push({ presetId: preset.id, match });
+      drawShadowThumbnail(simulation, design, document.getElementById(`preset-canvas-${preset.id}`));
+      factsElement.textContent = `${Math.round(match * 100)} % match · ${engine.previewFacts(design)}`;
+      factsElement.classList.remove('bad');
+    } catch (error) {
+      factsElement.textContent = `Not possible here: ${error.message}`;
+      factsElement.classList.add('bad');
+    }
+    setTimeout(() => computeNext(presetIndex + 1), 0);
+  };
+  computeNext(0);
+}
+
+function markBestPreset(results) {
+  for (const badge of elements.presetGallery.querySelectorAll('.preset-badge')) badge.remove();
+  if (!results.length) return;
+  const best = results.reduce((top, result) => (result.match > top.match ? result : top));
+  const card = elements.presetGallery.querySelector(`[data-preset="${best.presetId}"]`);
+  if (card) card.insertAdjacentHTML('afterbegin', '<span class="preset-badge">Best match</span>');
+}
+
+function drawShadowThumbnail(simulation, design, canvas) {
+  canvas.width = simulation.width; canvas.height = simulation.height;
+  const context = canvas.getContext('2d');
+  const image = context.createImageData(simulation.width, simulation.height);
+  for (let index = 0; index < simulation.brightness.length; index++) {
+    const light = simulation.brightness[index];
+    image.data.set([...WALL_SHADOW_RGB.map((dark, channel) => dark + (WALL_LIT_RGB[channel] - dark) * light), 255], index * 4);
+  }
+  context.putImageData(image, 0, 0);
+  context.fillStyle = '#ffb54a'; context.strokeStyle = '#1b1300';
+  context.beginPath(); context.arc(design.ledPosition.xPx * simulation.scale, design.ledPosition.yPx * simulation.scale, 4, 0, 2 * Math.PI); context.fill(); context.stroke();
+}
+
+function clearActivePreset() {
+  if (!state.activePresetId) return;
+  state.activePresetId = null;
+  for (const card of elements.presetGallery.querySelectorAll('.preset')) card.setAttribute('aria-pressed', 'false');
+}
+
+function applyPreset(presetId) {
+  const preset = SHADE_PRESETS.find((candidate) => candidate.id === presetId);
+  if (!preset) return;
+  state.settings = settingsForPreset(preset);
+  state.activePresetId = presetId;
+  saveSettings();
+  for (const card of elements.presetGallery.querySelectorAll('.preset')) card.setAttribute('aria-pressed', String(card.dataset.preset === presetId));
+  renderSettingsForm(); renderSliders();
+  setView('shadow');
+  setStatus(`Applied "${preset.name}". Tweak it with the sliders.`);
+  scheduleRegenerate(0);
+}
+
+
+/* ---------- Saved setups (this browser) ---------- */
+const SAVED_SETUPS_STORAGE_KEY = 'shadow-art:saved-setups';
+function readSavedSetups() {
+  try { const parsed = JSON.parse(localStorage.getItem(SAVED_SETUPS_STORAGE_KEY) || '[]'); return Array.isArray(parsed) ? parsed : []; }
+  catch { return []; }
+}
+function writeSavedSetups(setups) {
+  try { localStorage.setItem(SAVED_SETUPS_STORAGE_KEY, JSON.stringify(setups)); return true; }
+  catch { setStatus('This browser would not let the page save. Use "Export all" to keep your setups in a file.', true); return false; }
+}
+const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+function renderSavedSetups() {
+  const setups = readSavedSetups();
+  elements.savedSetups.innerHTML = setups.length
+    ? setups.map((setup, index) => `<li><span>${escapeHtml(setup.name)}<small>${escapeHtml(findEngine(setup.settings.engineId).label)}</small></span>` +
+        `<button type="button" class="btn small" data-load-setup="${index}">Load</button><button type="button" class="btn small" data-delete-setup="${index}" aria-label="Delete ${escapeHtml(setup.name)}">Delete</button></li>`).join('')
+    : '<li class="empty">Nothing saved yet. Name your current settings and press Save.</li>';
+}
+function saveCurrentSetup() {
+  const name = elements.setupName.value.trim() || `Setup ${new Date().toLocaleString()}`;
+  const setups = readSavedSetups().filter((setup) => setup.name !== name);
+  setups.unshift({ name, settings: { ...state.settings }, savedAt: new Date().toISOString() });
+  if (writeSavedSetups(setups)) { elements.setupName.value = ''; renderSavedSetups(); setStatus(`Saved "${name}".`); }
+}
+function loadSavedSetup(index) {
+  const setup = readSavedSetups()[index];
+  if (!setup) return;
+  state.settings = { ...DEFAULT_SETTINGS, ...setup.settings };
+  saveSettings(); clearActivePreset();
+  renderSettingsForm(); renderSliders();
+  rebuildTargetMask();
+  setStatus(`Loaded "${setup.name}".`);
+  scheduleRegenerate(0);
+}
+function deleteSavedSetup(index) {
+  const setups = readSavedSetups();
+  const [removed] = setups.splice(index, 1);
+  if (removed && writeSavedSetups(setups)) { renderSavedSetups(); setStatus(`Deleted "${removed.name}".`); }
+}
+async function exportSavedSetups() {
+  if (!state.downloads) return;
+  const setups = readSavedSetups();
+  const payload = JSON.stringify({ format: 'shadow-art-setups', version: 1, setups: setups.length ? setups : [{ name: 'Current settings', settings: state.settings }] }, null, 2);
+  try { await state.downloads.save({ filename: 'shadow-art-setups.json', data: payload }); setStatus('Setups exported.'); }
+  catch (error) { if (error && error.code !== 'declined') setStatus('Export is not available in this view.', true); }
+}
+function importSavedSetups(file) {
+  file.text().then((text) => {
+    const parsed = JSON.parse(text);
+    const incoming = (parsed.setups || []).filter((setup) => setup && typeof setup.name === 'string' && setup.settings && typeof setup.settings === 'object');
+    if (!incoming.length) throw new Error('no setups');
+    const byName = new Map(readSavedSetups().map((setup) => [setup.name, setup]));
+    for (const setup of incoming) byName.set(setup.name, { name: setup.name, settings: setup.settings, savedAt: setup.savedAt || new Date().toISOString() });
+    if (writeSavedSetups([...byName.values()])) { renderSavedSetups(); setStatus(`Imported ${incoming.length} setup${incoming.length > 1 ? 's' : ''}.`); }
+  }).catch(() => setStatus('That file does not look like exported shadow-art setups.', true));
+}
+
+/* ---------- Try the current settings on every test picture ---------- */
+function renderPictureTestGallery() {
+  elements.pictureTestGallery.innerHTML = TEST_PICTURES.map((picture) => `
+    <button type="button" class="preset" data-test-picture="${picture.id}">
+      <canvas id="picture-test-canvas-${picture.id}" width="220" height="147"></canvas>
+      <span class="preset-name">${picture.name}</span>
+      <span class="preset-engine">${picture.group}</span>
+      <span class="preset-facts" id="picture-test-facts-${picture.id}">Not run yet</span>
+    </button>`).join('');
+}
+/** Runs the current settings on each test picture, one per frame, and fills in thumbnails and scores. */
+function runSettingsOnAllTestPictures() {
+  const runToken = ++state.pictureTestRunToken;
+  const engine = findEngine(state.settings.engineId);
+  const scores = [];
+  elements.pictureTestSummary.textContent = `Running ${engine.label} on ${TEST_PICTURES.length} pictures…`;
+  const runNext = (pictureIndex) => {
+    if (runToken !== state.pictureTestRunToken) return;
+    if (pictureIndex >= TEST_PICTURES.length) {
+      const average = scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : 0;
+      elements.pictureTestSummary.textContent = `Average match ${Math.round(average * 100)} % over ${scores.length} of ${TEST_PICTURES.length} pictures with these settings. Click a picture to open it.`;
+      return;
+    }
+    const picture = TEST_PICTURES[pictureIndex];
+    const facts = document.getElementById(`picture-test-facts-${picture.id}`);
+    try {
+      const raster = rasterizeTestPicture(picture);
+      const target = { widthPx: raster.widthPx, heightPx: raster.heightPx, darkMask: buildDarkMask(raster, state.settings).darkMask };
+      const ledPosition = { xPx: raster.widthPx * picture.ledAt[0], yPx: raster.heightPx * picture.ledAt[1] };
+      const design = engine.plan(state.settings, target, ledPosition);
+      const simulation = simulateShadow(design, target, true, PRESET_THUMBNAIL_LONG_SIDE_PX);
+      const comparison = compareShadowWithPicture(simulation, target);
+      scores.push(comparison.match);
+      drawShadowThumbnail(simulation, design, document.getElementById(`picture-test-canvas-${picture.id}`));
+      facts.textContent = `${Math.round(comparison.match * 100)} % match · ${Math.round(comparison.missing * 100)} % missing · ${Math.round(comparison.extra * 100)} % extra`;
+      facts.classList.remove('bad');
+    } catch (error) {
+      facts.textContent = `Not possible: ${error.message}`;
+      facts.classList.add('bad');
+    }
+    setTimeout(() => runNext(pictureIndex + 1), 0);
+  };
+  runNext(0);
 }
 
 /* ---------- Wall canvas ---------- */
@@ -293,6 +554,7 @@ function setView(view) {
   for (const button of document.querySelectorAll('[data-view]')) button.setAttribute('aria-pressed', String(button.dataset.view === view));
   const legends = {
     target: findEngine(state.settings.engineId).targetLegendHtml,
+    original: '<span>The picture as loaded, before cleanup. Compare with "Wanted shadow" while using the photo cleanup sliders.</span>',
     shadow: '<span>What the surface would show with this design and LED size. Drag the sliders below to play.</span>',
     diff: `<span><i style="background:rgb(${MISSING_SHADOW_RGB})"></i>shadow missing</span><span><i style="background:rgb(${EXTRA_SHADOW_RGB})"></i>extra shadow</span>`,
   };
@@ -304,7 +566,9 @@ function drawWall() {
   context.fillStyle = `rgb(${WALL_LIT_RGB})`; context.fillRect(0, 0, canvas.width, canvas.height);
   if (!state.target) return;
   const { target, simulation, design } = state;
-  if (state.view === 'target' || !simulation) {
+  if (state.view === 'original' && state.sourceCanvas) {
+    context.drawImage(state.sourceCanvas, 0, 0, canvas.width, canvas.height);
+  } else if (state.view === 'target' || state.view === 'original' || !simulation) {
     const image = context.createImageData(target.widthPx, target.heightPx);
     for (let index = 0; index < target.darkMask.length; index++) {
       const rgb = target.darkMask[index] ? WALL_SHADOW_RGB : WALL_LIT_RGB;
@@ -457,25 +721,43 @@ renderSettingsForm();
 elements.settingsForm.addEventListener('input', onSettingsInput);
 elements.settingsForm.addEventListener('change', onSettingsInput);
 renderSliders();
+renderPresetGallery();
+elements.presetGallery.addEventListener('click', (event) => { const card = event.target.closest('[data-preset]'); if (card) applyPreset(card.dataset.preset); });
 elements.sliders.addEventListener('input', onSliderInput);
 elements.sliders.addEventListener('change', onSliderInput);
 document.querySelectorAll('[data-view]').forEach((button) => button.addEventListener('click', () => setView(button.dataset.view)));
-document.querySelectorAll('[data-sample]').forEach((button) => button.addEventListener('click', () => loadSample(button.dataset.sample)));
+renderTestPictureSelect();
+elements.testPictureSelect.addEventListener('change', () => loadTestPicture(elements.testPictureSelect.value));
+renderSavedSetups();
+document.getElementById('saveSetupButton').addEventListener('click', saveCurrentSetup);
+elements.setupName.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); saveCurrentSetup(); } });
+elements.savedSetups.addEventListener('click', (event) => {
+  const loadButton = event.target.closest('[data-load-setup]'), deleteButton = event.target.closest('[data-delete-setup]');
+  if (loadButton) loadSavedSetup(Number(loadButton.dataset.loadSetup));
+  if (deleteButton) deleteSavedSetup(Number(deleteButton.dataset.deleteSetup));
+});
+elements.exportSetupsButton.addEventListener('click', exportSavedSetups);
+document.getElementById('importSetupsInput').addEventListener('change', (event) => { const file = event.target.files[0]; if (file) importSavedSetups(file); event.target.value = ''; });
+renderPictureTestGallery();
+document.getElementById('runPictureTestsButton').addEventListener('click', runSettingsOnAllTestPictures);
+elements.pictureTestGallery.addEventListener('click', (event) => { const card = event.target.closest('[data-test-picture]'); if (card) { loadTestPicture(card.dataset.testPicture); elements.wallCanvas.scrollIntoView({ behavior: 'smooth', block: 'center' }); } });
 elements.fileInput.addEventListener('change', () => { const file = elements.fileInput.files[0]; if (file) loadImageFile(file); elements.fileInput.value = ''; });
 elements.wallCanvas.addEventListener('click', placeLedFromPointer);
 elements.wallCanvas.addEventListener('keydown', nudgeLed);
 elements.wallCanvas.addEventListener('dragover', (event) => event.preventDefault());
 elements.wallCanvas.addEventListener('drop', (event) => { event.preventDefault(); const file = event.dataTransfer.files[0]; if (file) loadImageFile(file); });
 elements.downloadButton.addEventListener('click', downloadStl);
+document.getElementById('photoCleanupButton').addEventListener('click', applyPhotoCleanup);
 initViewer();
 setView('target');
-loadSample('bird');
+loadTestPicture('bird');
 
 (async () => {
   // The artifact runtime may attach window.claude shortly after load.
   for (let attempt = 0; attempt < 20 && !(window.claude && window.claude.use); attempt++) await new Promise((resolve) => setTimeout(resolve, 250));
   try { if (window.claude && window.claude.use) state.downloads = await window.claude.use('downloads'); } catch { state.downloads = null; }
   if (!state.downloads) elements.downloadNote.textContent = 'STL download works when this page is opened as a Claude artifact.';
+  elements.exportSetupsButton.hidden = !state.downloads;
   updateDownloadButton();
 })();
 

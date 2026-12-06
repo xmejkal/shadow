@@ -44,7 +44,7 @@ async function waitForResult(page) {
   for (const engineId of ENGINE_IDS) {
     await page.selectOption('#setting-engineId', engineId);
     for (const sampleName of SAMPLE_NAMES) {
-      await page.click(`[data-sample=${sampleName}]`);
+      await page.selectOption('#testPictureSelect', sampleName);
       const result = await waitForResult(page);
       const passed = !result.isError && result.triangleCount > 0;
       if (!passed) failures++;

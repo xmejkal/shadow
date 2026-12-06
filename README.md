@@ -12,6 +12,16 @@ Live sliders under the preview change the light height, number of blocks and oth
 
 You download the STL, plus any engine-specific files, as a zip.
 
+Also included:
+
+- **Missing vs. extra shadow slider.** Choose between never leaving a gap and never spilling shadow; the results show both percentages.
+- **Photo cleanup** for phone photos of drawings: evens out lighting, smooths noise, picks the threshold automatically, thickens or thins lines, fills outlines, removes specks. One click with "Auto-clean photo".
+- **Test picture library:** 19 built-in pictures, drawn in code: shapes, silhouettes, hand-drawn style, and tricky cases such as a noisy fake phone photo.
+- **Try on every test picture.** Runs the current settings on all of them and scores each.
+- **Suggested versions.** Ten ready-made setups previewed with your picture; the best match is marked.
+- **Saved setups.** Name and save combinations of settings in the browser; export or import them as JSON.
+- **Blocks options:** rectangular blocks or round posts, block thickness, and a turn limit. With a turn limit, each block may turn away from the lamp if its shadow then fits its own slice of the picture clearly better.
+
 Everything runs in the browser. There is no build step and no server code.
 
 ## Run it
@@ -66,6 +76,9 @@ Settings live in `SETTINGS_SCHEMA` in `js/shared.js`. A field with `engines: [..
 ```
 index.html                    markup and styles
 js/shared.js                  shared constants, settings schema, TriangleBuffer and geometry helpers
+js/picture-cleanup.js         photo / drawing -> black-and-white "wanted shadow" mask
+js/test-pictures.js           built-in test pictures, drawn in code
+js/presets.js                 the ten suggested versions
 js/engines/*.js               one file per engine
 js/app.js                     UI, simulation, 3D view (three.js), STL and zip export
 tests/smoke-test.js           headless check: loads the page, runs both engines, checks the output

@@ -4,14 +4,16 @@
 A browser-only tool that turns a black-and-white picture into printable shadow-casting geometry around a small lamp. The owner, Petr, builds DIY embedded and 3D-printing projects. This repository is its own project.
 
 ## Hard rules
-- **Browser only, no build step.** Plain classic `<script>` files loaded in order from `index.html`: `shared.js`, then the engines, then `app.js`. No ES modules, so it works from `file://` and as a published Claude artifact. Libraries come only from public CDNs (cdnjs, jsdelivr): three.js r128 and JSZip 3.10.1. Free, reusable libraries only.
+- **Browser only, no build step.** Plain classic `<script>` files loaded in order from `index.html`: `shared.js`, the engines, `picture-cleanup.js`, `test-pictures.js`, `presets.js`, then `app.js`. No ES modules, so it works from `file://` and as a published Claude artifact. Libraries come only from public CDNs (cdnjs, jsdelivr): three.js r128 and JSZip 3.10.1. Free, reusable libraries only.
 - **Engines are a strategy pattern.** New geometry ideas go in a new file under `js/engines/`, registered in `SHADE_ENGINES` in `js/app.js`. The engine interface is documented in `js/shared.js` and `README.md`. `app.js` stays engine-agnostic.
 - **Coding style:** clear, descriptive names (no cryptic abbreviations or single letters), named constants instead of magic numbers, small focused functions, and doc comments on anything non-obvious.
 - Discuss the plan and architecture before big changes.
 
 ## Conventions
 - Units are millimetres. Geometry coordinates put the lamp axis at the origin, with z = height above the surface the shadow falls on (the wall, or the ground). The image's pixel y points down; the surface's y points up.
-- Engine-specific settings get `engines: [ENGINE_ID]` in `SETTINGS_SCHEMA`.
+- Engine-specific settings get `engines: [ENGINE_ID]` in `SETTINGS_SCHEMA`. `slider: [min, max]` adds a live slider; `panel: true` puts a checkbox or select in the slider panel; `affectsPicture: true` re-runs the picture cleanup.
+- New test pictures go in `js/test-pictures.js` (drawn in code on 1200 x 800; no image files). New suggested versions go in `js/presets.js`.
+- Judge changes by the "Run on all test pictures" scores (match / missing / extra), not by a single picture.
 - Downloads go through the artifact `downloads` capability, which allows only certain extensions, not `.stl`. That's why the STL ships inside a `.zip`.
 - When publishing as a Claude artifact, publish all files (index.html plus js/**) and declare the `downloads` capability.
 

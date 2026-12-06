@@ -56,7 +56,7 @@ const cylinderStencilEngine = {
     // 1. Sample the picture through every stencil cell (supersampled).
     const cells = new Uint8Array(rowCount * columnCount);
     const subsamples = PATTERN_SUBSAMPLES_PER_AXIS;
-    const darkVotesNeeded = (subsamples * subsamples) / 2;
+    const darkVotesNeeded = requiredDarkVotes(subsamples * subsamples, settings.shadowBias);
     for (let row = 0; row < rowCount; row++) {
       for (let column = 0; column < columnCount; column++) {
         let darkVotes = 0;
@@ -196,6 +196,7 @@ const cylinderStencilEngine = {
   },
   viewNote: 'Drag to orbit, scroll to zoom. The amber dot is the LED; the flat plane is the wall. The tube stands on its wall side, so it prints upright with no supports.',
   targetLegendHtml: '<span><i style="background:#26242a"></i>wanted shadow</span><span><i style="background:#ffb54a"></i>LED</span><span>Dashed: tube footprint and base-ring shadow</span>',
+  previewFacts(design) { return `tube ${(2 * (design.tubeRadius + design.wallThickness)).toFixed(0)} × ${design.totalHeightMm.toFixed(0)} mm`; },
   meshColor: 0xd8d2c6,
   limitsHtml: `
       <li><b>Use a tiny, bright light.</b> The sharpness depends on how small the light source is. The "edge blur" figure above is how soft the shadow edges get at the outer edge of the picture with your LED size.</li>

@@ -26,7 +26,9 @@ const ONLY_BLOCKS = [BLOCKS_ENGINE_ID];
 
 const DEFAULT_SETTINGS = {
   engineId: BLOCKS_ENGINE_ID,
-  wallImageWidthMm: 400, darknessThreshold: 0.5, invertImage: false,
+  wallImageWidthMm: 400, darknessThreshold: 0.5, invertImage: false, shadowBias: 0.5,
+  // Picture cleanup (for photos of drawings)
+  autoThreshold: false, pictureBlurPx: 0, lightingCorrectionPx: 0, growShrinkPx: 0, fillEnclosedAreas: false, removeSpecksPx: 0,
   ledDistanceMm: 120, ledEmitterSizeMm: 1.5, realisticFalloff: false,
   // Cylinder stencil
   tubeRadiusMm: 35, wallThicknessMm: 1.2, cellSizeMm: 0.6,
@@ -35,7 +37,7 @@ const DEFAULT_SETTINGS = {
   includeLedBridge: true, ledBodyHeightMm: 2,
   // Standing blocks
   blockSectorCount: 120, blockDepthMm: 6, minBlockHeightMm: 1.5, maxBlockHeightMm: 90,
-  lampKeepOutRadiusMm: 20, minShadowLengthMm: 3,
+  lampKeepOutRadiusMm: 20, minShadowLengthMm: 3, blockShape: 'box', blockWidthPercent: 100, maxBlockRotationDeg: 0,
   includeGroundPlate: true, groundPlateThicknessMm: 2,
 };
 
@@ -44,8 +46,16 @@ const DEFAULT_SETTINGS = {
 const SETTINGS_SCHEMA = [
   { group: 'Engine', key: 'engineId', type: 'engine' },
   { group: 'Picture', key: 'wallImageWidthMm', slider: [100, 1200], label: 'Picture width on the surface', unit: 'mm', min: 50, max: 3000, step: 10 },
-  { group: 'Picture', key: 'darknessThreshold', slider: [0.1, 0.9], label: 'Dark threshold', hint: '0 to 1; darker than this becomes shadow', min: 0.05, max: 0.95, step: 0.05 },
-  { group: 'Picture', key: 'invertImage', type: 'check', label: 'Invert (light parts become shadow)' },
+  { group: 'Picture', key: 'darknessThreshold', affectsPicture: true, slider: [0.1, 0.9], label: 'Dark threshold', hint: '0 to 1; darker than this becomes shadow', min: 0.05, max: 0.95, step: 0.05 },
+  { group: 'Picture', key: 'shadowBias', slider: [0, 1], label: 'Missing vs. extra shadow', hint: '0 = never extra shadow, 1 = never missing shadow', min: 0, max: 1, step: 0.05,
+    formatValue: (value) => (value < 0.35 ? 'avoid extra' : value > 0.65 ? 'avoid missing' : 'balanced') },
+  { group: 'Picture', key: 'invertImage', affectsPicture: true, panel: true, type: 'check', label: 'Invert (light parts become shadow)' },
+  { group: 'Photo cleanup', key: 'autoThreshold', affectsPicture: true, panel: true, type: 'check', label: 'Pick the dark threshold automatically' },
+  { group: 'Photo cleanup', key: 'lightingCorrectionPx', affectsPicture: true, slider: [0, 150], label: 'Even out lighting', hint: 'for photos: removes shading across the paper (0 = off)', unit: 'px', min: 0, max: 300, step: 5 },
+  { group: 'Photo cleanup', key: 'pictureBlurPx', affectsPicture: true, slider: [0, 6], label: 'Smooth noise', unit: 'px', min: 0, max: 20, step: 1 },
+  { group: 'Photo cleanup', key: 'growShrinkPx', affectsPicture: true, slider: [-6, 6], label: 'Thicken (+) or thin (-) lines', unit: 'px', min: -20, max: 20, step: 1 },
+  { group: 'Photo cleanup', key: 'removeSpecksPx', affectsPicture: true, slider: [0, 40], label: 'Remove specks smaller than', unit: 'px', min: 0, max: 200, step: 1 },
+  { group: 'Photo cleanup', key: 'fillEnclosedAreas', affectsPicture: true, panel: true, type: 'check', label: 'Fill outlines into solid shapes' },
   { group: 'Lamp', key: 'ledDistanceMm', slider: [30, 400], label: 'LED height above the surface', hint: 'the wall or the ground the shadow falls on', unit: 'mm', min: 10, max: 1000, step: 5 },
   { group: 'Lamp', key: 'ledEmitterSizeMm', slider: [0, 8], label: 'LED emitter size', hint: 'bigger means softer edges', unit: 'mm', min: 0, max: 20, step: 0.1 },
   { group: 'Lamp', key: 'realisticFalloff', type: 'check', label: 'Realistic brightness (dimmer far from the lamp)' },
@@ -53,7 +63,7 @@ const SETTINGS_SCHEMA = [
   { group: 'Shade', engines: ONLY_CYLINDER, key: 'tubeRadiusMm', slider: [10, 80], label: 'Tube inner radius', unit: 'mm', min: 5, max: 300, step: 1 },
   { group: 'Shade', engines: ONLY_CYLINDER, key: 'wallThicknessMm', slider: [0.6, 3], label: 'Wall thickness', unit: 'mm', min: 0.4, max: 6, step: 0.1 },
   { group: 'Shade', engines: ONLY_CYLINDER, key: 'cellSizeMm', slider: [0.3, 3], label: 'Cut-out resolution', hint: 'about your nozzle width', unit: 'mm', min: 0.2, max: 5, step: 0.05 },
-  { group: 'Shade', engines: ONLY_CYLINDER, key: 'baseHeightMm', label: 'Base ring height', unit: 'mm', min: 0, max: 50, step: 0.5 },
+  { group: 'Shade', engines: ONLY_CYLINDER, key: 'baseHeightMm', slider: [0, 20], label: 'Base ring height', unit: 'mm', min: 0, max: 50, step: 0.5 },
   { group: 'Shade', engines: ONLY_CYLINDER, key: 'rimHeightMm', slider: [0.4, 10], label: 'Top rim height', unit: 'mm', min: 0.4, max: 20, step: 0.2 },
   { group: 'Printing', engines: ONLY_CYLINDER, key: 'islandMode', type: 'select', label: 'Floating islands', options: [['show', 'Show them in red'], ['remove', 'Remove them'], ['skin', 'Add thin backing skin (print in clear)']] },
   { group: 'Printing', engines: ONLY_CYLINDER, key: 'skinThicknessMm', label: 'Backing skin thickness', unit: 'mm', min: 0.2, max: 2, step: 0.1 },
@@ -63,13 +73,16 @@ const SETTINGS_SCHEMA = [
   { group: 'Printing', engines: ONLY_CYLINDER, key: 'ledBodyHeightMm', label: 'LED + board height', unit: 'mm', min: 0.5, max: 20, step: 0.5 },
 
   { group: 'Blocks', engines: ONLY_BLOCKS, key: 'blockSectorCount', slider: [24, 360], label: 'Blocks around the circle', hint: 'more means finer detail, thinner blocks', min: 12, max: 720, step: 1 },
+  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'blockShape', panel: true, type: 'select', label: 'Obstacle shape', options: [['box', 'Rectangular blocks'], ['cylinder', 'Round posts']] },
+  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'blockWidthPercent', slider: [30, 150], label: 'Block thickness (share of its slice)', hint: 'under 100 % leaves light gaps, over 100 % overlaps', unit: '%', min: 10, max: 200, step: 5 },
+  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'maxBlockRotationDeg', slider: [0, 60], label: 'Max turn away from the lamp', hint: 'each block picks the best angle within this limit (boxes only)', unit: '°', min: 0, max: 90, step: 5 },
   { group: 'Blocks', engines: ONLY_BLOCKS, key: 'blockDepthMm', slider: [2, 30], label: 'Block depth (toward the lamp)', unit: 'mm', min: 1, max: 50, step: 0.5 },
-  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'minBlockHeightMm', label: 'Shortest block', unit: 'mm', min: 0.4, max: 50, step: 0.1 },
+  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'minBlockHeightMm', slider: [0.4, 30], label: 'Shortest block', unit: 'mm', min: 0.4, max: 50, step: 0.1 },
   { group: 'Blocks', engines: ONLY_BLOCKS, key: 'maxBlockHeightMm', slider: [10, 300], label: 'Tallest block', hint: 'kept below the LED', unit: 'mm', min: 2, max: 900, step: 1 },
   { group: 'Blocks', engines: ONLY_BLOCKS, key: 'lampKeepOutRadiusMm', slider: [0, 100], label: 'Keep clear around the lamp', unit: 'mm', min: 0, max: 300, step: 1 },
   { group: 'Blocks', engines: ONLY_BLOCKS, key: 'minShadowLengthMm', slider: [1, 20], label: 'Ignore shadow bits shorter than', unit: 'mm', min: 0.5, max: 50, step: 0.5 },
   { group: 'Printing', engines: ONLY_BLOCKS, key: 'includeGroundPlate', type: 'check', label: 'Ground plate under the blocks (one printed piece)' },
-  { group: 'Printing', engines: ONLY_BLOCKS, key: 'groundPlateThicknessMm', label: 'Ground plate thickness', unit: 'mm', min: 0.6, max: 10, step: 0.2 },
+  { group: 'Printing', engines: ONLY_BLOCKS, key: 'groundPlateThicknessMm', slider: [0.6, 6], label: 'Ground plate thickness', unit: 'mm', min: 0.6, max: 10, step: 0.2 },
 ];
 
 /* ------------------------------------------------------------------ *
@@ -152,6 +165,14 @@ function makeLedSampleOffsets(emitterSizeMm) {
     const angle = index * GOLDEN_ANGLE_RAD;
     return [distance * Math.cos(angle), distance * Math.sin(angle)];
   });
+}
+
+/**
+ * How many of `sampleCount` samples must be dark before a piece blocks light.
+ * shadowBias 0 = all of them (no extra shadow), 0.5 = majority, 1 = any one (no missing shadow).
+ */
+function requiredDarkVotes(sampleCount, shadowBias) {
+  return Math.max(1, Math.min(sampleCount, Math.ceil(sampleCount * (1 - shadowBias) + 1e-9)));
 }
 
 /** True when the target picture is dark (should be shadow) at image pixel (x, y). Outside the picture = lit. */

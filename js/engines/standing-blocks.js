@@ -13,7 +13,7 @@
 'use strict';
 
 const RADIAL_SAMPLE_STEP_MM = 0.5;
-const SUB_RAYS_PER_SECTOR = 3;
+const SUB_RAYS_PER_SECTOR = 5;
 const RUN_MERGE_GAP_MM = 1;
 const LED_CLEARANCE_ABOVE_BLOCKS_MM = 5;
 const MAX_BLOCKS_PER_RUN = 20;
@@ -23,7 +23,11 @@ const GROUND_PLATE_SEGMENTS = 96;
 const BLOCK_SINK_INTO_PLATE_MM = 0.2;
 const PRINT_BED_WARNING_MM = 250;
 const THIN_BLOCK_WARNING_MM = 1.2;
-const NEIGHBOUR_SECTORS_TO_CHECK = 2;
+const NEIGHBOUR_SECTORS_EXTRA = 1;     // safety margin on top of each block's measured angular reach
+const POST_SEGMENTS = 24;              // round posts are printed as 24-sided prisms
+const ROTATION_STEP_DEG = 5;
+const ROTATION_SCORE_STEP_MM = 1;      // sampling grid when scoring a block's shadow against the picture
+const ROTATION_MIN_GAIN = 0.03;        // a turn must improve the block's score by 3 % of its shadow area to be worth it
 const MAP_CANVAS_WIDTH_PX = 900;
 const BLOCK_SHORT_RGB = [232, 204, 156];
 const BLOCK_TALL_RGB = [112, 66, 32];
@@ -39,6 +43,7 @@ const standingBlocksEngine = {
   },
   viewNote: 'Drag to orbit, scroll to zoom. The amber dot is the LED hanging above the blocks; the flat plane is the ground the shadow falls on.',
   targetLegendHtml: '<span><i style="background:#26242a"></i>wanted shadow</span><span><i style="background:#c8a06a"></i>block footprints</span><span><i style="background:#ffb54a"></i>lamp</span><span>Dashed: keep-clear circle</span>',
+  previewFacts(design) { return `${design.blocks.length} blocks${design.groundPlate ? `, plate ${(design.groundPlate.radius / 5).toFixed(0)} cm` : ''}`; },
   meshColor: 0xc8a06a,
   limitsHtml: `
     <li><b>Every shadow starts at the foot of a block.</b> A standing block can only throw shadow outward, away from the lamp. So the blocks sit at the inner edge of each dark part, spread across the picture area, and their shadows stream outward. The blocks are part of the picture.</li>
@@ -79,6 +84,8 @@ const standingBlocksEngine = {
     const blocksBySector = Array.from({ length: sectorCount }, () => []);
     const profile = new Uint8Array(sampleCount);
     let chainedRunCount = 0;
+    const darkVotesNeeded = requiredDarkVotes(SUB_RAYS_PER_SECTOR, settings.shadowBias);
+    const blockOptions = { depth: settings.blockDepthMm, shape: settings.blockShape, widthScale: settings.blockWidthPercent / 100 };
     for (let sector = 0; sector < sectorCount; sector++) {
       for (let sample = 0; sample < sampleCount; sample++) {
         const radius = keepOutRadius + (sample + 0.5) * RADIAL_SAMPLE_STEP_MM;
@@ -87,15 +94,25 @@ const standingBlocksEngine = {
           const angle = (sector + (subRay + 0.5) / SUB_RAYS_PER_SECTOR) * sectorAngle;
           if (isTargetDarkAt(target, ledPosition.xPx + radius * Math.cos(angle) * pixelsPerMm, ledPosition.yPx - radius * Math.sin(angle) * pixelsPerMm)) darkVotes++;
         }
-        profile[sample] = darkVotes * 2 > SUB_RAYS_PER_SECTOR ? 1 : 0;
+        profile[sample] = darkVotes >= darkVotesNeeded ? 1 : 0;
       }
       for (const run of findDarkRuns(profile, keepOutRadius, RADIAL_SAMPLE_STEP_MM, RUN_MERGE_GAP_MM, settings.minShadowLengthMm)) {
-        const placed = placeBlocksAlongRun(run, sector, sectorAngle, settings.blockDepthMm, ledHeight, minBlockHeight, maxBlockHeight);
+        const placed = placeBlocksAlongRun(run, sector, sectorAngle, blockOptions, ledHeight, minBlockHeight, maxBlockHeight);
         if (placed.length > 1) chainedRunCount++;
         for (const block of placed) { block.index = blocks.length + 1; blocks.push(block); blocksBySector[sector].push(block); }
       }
     }
     if (!blocks.length) throw new Error('No blocks were needed. Is the dark part inside the keep-clear circle?');
+
+    // Optional: let each box turn (within the limit) to the angle whose shadow best fits the picture.
+    let turnedBlockCount = 0;
+    if (settings.blockShape === 'box' && settings.maxBlockRotationDeg > 0) {
+      const scoring = { target, ledPosition, pixelsPerMm, ledHeight, sectorAngle, shadowBias: settings.shadowBias };
+      for (const block of blocks) if (turnBlockToBestFit(block, settings.maxBlockRotationDeg, scoring)) turnedBlockCount++;
+    }
+    // How many neighbouring sectors a ray must check: shadows keep the angular spread of their footprints.
+    const widestAngularReach = Math.max(...blocks.map((block) => Math.max(...block.footprint.map(([x, y]) => Math.abs(angleDifference(Math.atan2(y, x), block.centerAngle))))));
+    const neighbourSectorsToCheck = Math.ceil(widestAngularReach / sectorAngle) + NEIGHBOUR_SECTORS_EXTRA;
 
     const outermostCornerRadius = Math.max(...blocks.map((block) => Math.max(...block.footprint.map(([x, y]) => Math.hypot(x, y)))));
     const groundPlate = settings.includeGroundPlate ? { radius: outermostCornerRadius + GROUND_PLATE_MARGIN_MM, thickness: settings.groundPlateThicknessMm } : null;
@@ -103,7 +120,7 @@ const standingBlocksEngine = {
 
     return {
       engine: this, settings, ledPosition, pixelsPerMm, ledHeight, sectorCount, sectorAngle, keepOutRadius,
-      blocks, blocksBySector, chainedRunCount, groundPlate, pictureRadiusMm, tallestBlock,
+      blocks, blocksBySector, chainedRunCount, turnedBlockCount, neighbourSectorsToCheck, groundPlate, pictureRadiusMm, tallestBlock,
       target, targetWidthPx: target.widthPx, targetHeightPx: target.heightPx,
       minBlockHeightUsed: Math.min(...blocks.map((block) => block.height)),
       thinnestBlock: Math.min(...blocks.map((block) => block.width)),
@@ -119,10 +136,14 @@ const standingBlocksEngine = {
     let angle = Math.atan2(wallY, wallX);
     if (angle < 0) angle += 2 * Math.PI;
     const sector = Math.floor(angle / design.sectorAngle) % design.sectorCount;
-    for (let offset = -NEIGHBOUR_SECTORS_TO_CHECK; offset <= NEIGHBOUR_SECTORS_TO_CHECK; offset++) {
+    const reach = Math.min(design.neighbourSectorsToCheck, Math.floor(design.sectorCount / 2));
+    for (let offset = -reach; offset <= reach; offset++) {
       const sectorBlocks = design.blocksBySector[(sector + offset + design.sectorCount) % design.sectorCount];
       for (const block of sectorBlocks) {
-        if (doesRayHitBlock(block, ledOffsetX, ledOffsetY, design.ledHeight, wallX, wallY)) return 1;
+        const isHit = block.shape === 'cylinder'
+          ? doesRayHitPost(block, ledOffsetX, ledOffsetY, design.ledHeight, wallX, wallY)
+          : doesRayHitBlock(block, ledOffsetX, ledOffsetY, design.ledHeight, wallX, wallY);
+        if (isHit) return 1;
       }
     }
     return 0;
@@ -198,8 +219,10 @@ const standingBlocksEngine = {
       { label: 'Blocks', value: design.blocks.length.toLocaleString() },
       { label: 'Tallest block', value: `${design.tallestBlock.toFixed(1)} mm` },
       { label: 'Shortest block', value: `${design.minBlockHeightUsed.toFixed(1)} mm` },
-      { label: 'Thinnest block', value: `${design.thinnestBlock.toFixed(1)} mm`, isWarning: design.thinnestBlock < THIN_BLOCK_WARNING_MM },
+      { label: settings.blockShape === 'cylinder' ? 'Thinnest post' : 'Thinnest block', value: `${design.thinnestBlock.toFixed(1)} mm`, isWarning: design.thinnestBlock < THIN_BLOCK_WARNING_MM },
+      { label: 'Obstacle shape', value: settings.blockShape === 'cylinder' ? 'round posts' : 'rectangular blocks' },
       { label: 'Stacked runs (chained blocks)', value: String(design.chainedRunCount) },
+      ...(settings.blockShape === 'box' && settings.maxBlockRotationDeg > 0 ? [{ label: 'Blocks turned for a better fit', value: `${design.turnedBlockCount} of ${design.blocks.length}` }] : []),
       { label: 'Edge blur, worst block', value: `${design.edgeBlurMm.toFixed(1)} mm`, isWarning: design.edgeBlurMm > 15 },
       { label: 'LED must light up to', value: `${maxAngleDeg.toFixed(0)}° off axis`, isWarning: maxAngleDeg > 60 },
       { label: 'Shadow lost in keep-clear circle', value: `${(design.unreachableDarkFraction * 100).toFixed(1)} %`, isWarning: design.unreachableDarkFraction > 0.02 },
@@ -213,8 +236,8 @@ const standingBlocksEngine = {
   },
 
   extraFiles(design) {
-    const csvHeader = 'block,center_x_mm,center_y_mm,facing_angle_deg,depth_mm,width_mm,height_mm,distance_from_lamp_mm';
-    const csvRows = design.blocks.map((block) => [block.index, block.centerX.toFixed(2), block.centerY.toFixed(2), (block.centerAngle * 180 / Math.PI).toFixed(2), block.depth.toFixed(2), block.width.toFixed(2), block.height.toFixed(2), block.footRadius.toFixed(2)].join(','));
+    const csvHeader = 'block,shape,center_x_mm,center_y_mm,facing_angle_deg,depth_mm,width_mm,height_mm,distance_from_lamp_mm';
+    const csvRows = design.blocks.map((block) => [block.index, block.shape, block.centerX.toFixed(2), block.centerY.toFixed(2), (block.facingAngle * 180 / Math.PI).toFixed(2), block.depth.toFixed(2), block.width.toFixed(2), block.height.toFixed(2), block.footRadius.toFixed(2)].join(','));
     return [
       { name: 'blocks.csv', content: [csvHeader, ...csvRows].join('\n') + '\n' },
       { name: 'placement-template-1to1.svg', content: buildPlacementTemplateSvg(design) },
@@ -241,31 +264,135 @@ function findDarkRuns(profile, startRadius, stepMm, mergeGapMm, minimumLengthMm)
 }
 
 /** Stands one block at the inner end of a dark stretch; chains more blocks if one cannot reach. */
-function placeBlocksAlongRun([runStart, shadowEnd], sector, sectorAngle, blockDepth, ledHeight, minBlockHeight, maxBlockHeight) {
+function placeBlocksAlongRun([runStart, shadowEnd], sector, sectorAngle, blockOptions, ledHeight, minBlockHeight, maxBlockHeight) {
   const placed = [];
   const centerAngle = (sector + 0.5) * sectorAngle;
-  const cosine = Math.cos(centerAngle), sine = Math.sin(centerAngle);
+  const halfAngleTangent = Math.tan(sectorAngle / 2);
   let footRadius = runStart;
   for (let attempt = 0; attempt < MAX_BLOCKS_PER_RUN; attempt++) {
-    const depth = Math.min(blockDepth, shadowEnd - footRadius);
+    let depth, width;
+    if (blockOptions.shape === 'cylinder') {
+      // A round post fills its slice at its back edge: diameter = 2 * (foot + diameter) * tan(half slice) * scale.
+      const sliceFactor = 2 * halfAngleTangent * blockOptions.widthScale;
+      depth = width = Math.min(shadowEnd - footRadius, sliceFactor < 1 ? footRadius * sliceFactor / (1 - sliceFactor) : blockOptions.depth);
+    } else {
+      depth = Math.min(blockOptions.depth, shadowEnd - footRadius);
+      width = 2 * (footRadius + depth) * halfAngleTangent * blockOptions.widthScale; // 100 % matches the slice at the back: no light gaps
+    }
     if (depth < SMALLEST_USEFUL_DEPTH_MM) break;
     const backRadius = footRadius + depth;
     const neededHeight = ledHeight * (1 - backRadius / shadowEnd);
     const height = Math.min(maxBlockHeight, Math.max(minBlockHeight, neededHeight));
     const reach = backRadius * ledHeight / (ledHeight - height);
-    const width = 2 * backRadius * Math.tan(sectorAngle / 2); // matches the wedge at the back so neighbours leave no light gaps
     const centerRadius = footRadius + depth / 2;
     const block = {
-      sector, centerAngle, footRadius, backRadius, depth, width, height, shadowEnd: reach,
-      centerX: centerRadius * cosine, centerY: centerRadius * sine, cosine, sine,
+      shape: blockOptions.shape, sector, centerAngle, facingAngle: centerAngle, footRadius, backRadius, depth, width, height, shadowEnd: reach,
+      centerX: centerRadius * Math.cos(centerAngle), centerY: centerRadius * Math.sin(centerAngle),
     };
-    block.footprint = [[-depth / 2, -width / 2], [depth / 2, -width / 2], [depth / 2, width / 2], [-depth / 2, width / 2]]
-      .map(([along, across]) => [block.centerX + along * cosine - across * sine, block.centerY + along * sine + across * cosine]);
+    setBlockFacing(block, centerAngle);
     placed.push(block);
     if (neededHeight <= maxBlockHeight || reach >= shadowEnd) break;
     footRadius = reach; // next block starts where this shadow ends
   }
   return placed;
+}
+
+/** Points the block's depth axis along `facingAngle` and rebuilds its footprint polygon. */
+function setBlockFacing(block, facingAngle) {
+  block.facingAngle = facingAngle;
+  block.cosine = Math.cos(facingAngle); block.sine = Math.sin(facingAngle);
+  if (block.shape === 'cylinder') {
+    block.footprint = Array.from({ length: POST_SEGMENTS }, (_, index) => {
+      const angle = index * 2 * Math.PI / POST_SEGMENTS;
+      return [block.centerX + block.width / 2 * Math.cos(angle), block.centerY + block.width / 2 * Math.sin(angle)];
+    });
+    return;
+  }
+  block.footprint = [[-block.depth / 2, -block.width / 2], [block.depth / 2, -block.width / 2], [block.depth / 2, block.width / 2], [-block.depth / 2, block.width / 2]]
+    .map(([along, across]) => [block.centerX + along * block.cosine - across * block.sine, block.centerY + along * block.sine + across * block.cosine]);
+}
+
+const angleDifference = (first, second) => Math.atan2(Math.sin(first - second), Math.cos(first - second));
+
+/** Outline of a standing block's shadow on the ground: hull of its footprint and its projected top. */
+function blockShadowOutline(block, ledHeight) {
+  const projection = ledHeight / (ledHeight - block.height);
+  return convexHull([...block.footprint, ...block.footprint.map(([x, y]) => [x * projection, y * projection])]);
+}
+
+/** Andrew's monotone chain; returns the hull counter-clockwise. */
+function convexHull(points) {
+  const sorted = [...points].sort((first, second) => first[0] - second[0] || first[1] - second[1]);
+  const cross = (origin, first, second) => (first[0] - origin[0]) * (second[1] - origin[1]) - (first[1] - origin[1]) * (second[0] - origin[0]);
+  const lower = [], upper = [];
+  for (const point of sorted) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], point) <= 0) lower.pop(); lower.push(point); }
+  for (const point of sorted.reverse()) { while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], point) <= 0) upper.pop(); upper.push(point); }
+  return lower.slice(0, -1).concat(upper.slice(0, -1));
+}
+
+function isInsideConvexPolygon(polygon, x, y) {
+  for (let index = 0; index < polygon.length; index++) {
+    const [ax, ay] = polygon[index], [bx, by] = polygon[(index + 1) % polygon.length];
+    if ((bx - ax) * (y - ay) - (by - ay) * (x - ax) < 0) return false;
+  }
+  return true;
+}
+
+/**
+ * Scores how well a block's shadow fits the picture within the block's own slice:
+ * dark ground inside its slice earns points, light ground anywhere costs points, and
+ * dark ground in a neighbour's slice is neutral (the neighbour's block already covers it).
+ * shadowBias weighs covering against spilling (1 = only covering counts).
+ * Returns { score, sampleCount }.
+ */
+function scoreBlockShadow(block, scoring) {
+  const outline = blockShadowOutline(block, scoring.ledHeight);
+  const xs = outline.map((point) => point[0]), ys = outline.map((point) => point[1]);
+  const halfSlice = scoring.sectorAngle / 2;
+  let score = 0, sampleCount = 0;
+  for (let y = Math.min(...ys); y <= Math.max(...ys); y += ROTATION_SCORE_STEP_MM) {
+    for (let x = Math.min(...xs); x <= Math.max(...xs); x += ROTATION_SCORE_STEP_MM) {
+      if (!isInsideConvexPolygon(outline, x, y)) continue;
+      sampleCount++;
+      const isDark = isTargetDarkAt(scoring.target, scoring.ledPosition.xPx + x * scoring.pixelsPerMm, scoring.ledPosition.yPx - y * scoring.pixelsPerMm);
+      const isInOwnSlice = Math.abs(angleDifference(Math.atan2(y, x), block.centerAngle)) <= halfSlice;
+      if (!isDark) score -= 1 - scoring.shadowBias;
+      else if (isInOwnSlice) score += scoring.shadowBias;
+    }
+  }
+  return { score, sampleCount };
+}
+
+/** Tries turns within ±maxRotationDeg and keeps the best-fitting one. Returns true if the block turned. */
+function turnBlockToBestFit(block, maxRotationDeg, scoring) {
+  const facingScore = scoreBlockShadow(block, scoring);
+  const requiredGain = ROTATION_MIN_GAIN * Math.max(1, facingScore.sampleCount);
+  let bestTurnDeg = 0, bestScore = facingScore.score + requiredGain; // turning must clearly beat facing the lamp
+  for (let turnDeg = -maxRotationDeg; turnDeg <= maxRotationDeg; turnDeg += ROTATION_STEP_DEG) {
+    if (turnDeg === 0) continue;
+    setBlockFacing(block, block.centerAngle + turnDeg * Math.PI / 180);
+    const { score } = scoreBlockShadow(block, scoring);
+    if (score > bestScore) { bestScore = score; bestTurnDeg = turnDeg; }
+  }
+  setBlockFacing(block, block.centerAngle + bestTurnDeg * Math.PI / 180);
+  return bestTurnDeg !== 0;
+}
+
+/** Segment LED sample -> ground point against an upright round post. */
+function doesRayHitPost(post, ledOffsetX, ledOffsetY, ledHeight, groundX, groundY) {
+  const directionX = groundX - ledOffsetX, directionY = groundY - ledOffsetY;
+  const relativeX = ledOffsetX - post.centerX, relativeY = ledOffsetY - post.centerY;
+  const radius = post.width / 2;
+  const a = directionX * directionX + directionY * directionY;
+  if (a < 1e-12) return relativeX * relativeX + relativeY * relativeY <= radius * radius;
+  const b = 2 * (relativeX * directionX + relativeY * directionY);
+  const c = relativeX * relativeX + relativeY * relativeY - radius * radius;
+  const discriminant = b * b - 4 * a * c;
+  if (discriminant < 0) return false;
+  const root = Math.sqrt(discriminant);
+  const tEnter = Math.max((-b - root) / (2 * a), 1 - post.height / ledHeight);
+  const tExit = Math.min((-b + root) / (2 * a), 1);
+  return tEnter <= tExit;
 }
 
 /** Slab test of the segment LED sample -> ground point against an upright, rotated box. */
