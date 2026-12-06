@@ -33,10 +33,15 @@ const MIN_HEIGHT_FACTOR = 0.3;
 const MAX_HEIGHT_FACTOR = 1.6;
 const ANNEAL_HEIGHT_JITTER = 0.12;
 const POST_GRID_RESOLUTION_SEGMENTS = 16;
+const ANNEAL_DECOY_SHARE = 0.5;            // with a lamp-off look, this share of "add" moves go where the look wants more material
+const DECOY_MAX_HEIGHT_FACTOR = 1;         // decoys stay low enough that their shadow ends inside the dark part
 
 /** Places pegs at random spots and then improves the layout by trial and error. Returns { blocks, summary }. */
 function placeScatteredPegs({ settings, target, ledPosition, pixelsPerMm, ledHeight, keepOutRadius, minBlockHeight, maxBlockHeight, random }) {
   const grid = buildScatterGrid(target, ledPosition, pixelsPerMm, keepOutRadius, settings.shadowBias);
+  // Hidden-shape mode: a second picture the blocks should draw when the lamp is off (js/lamp-off-looks.js).
+  const lookStrategy = findLampOffLook(settings.lampOffLookId);
+  grid.look = lookStrategy ? lookStrategy.createState({ grid, lookTarget: target.lookTarget, settings }) : null;
   const randomness = settings.layoutRandomness;
   const shape = settings.blockShape === 'cylinder' ? 'cylinder' : 'box';
   const pegs = [];
@@ -64,6 +69,7 @@ function placeScatteredPegs({ settings, target, ledPosition, pixelsPerMm, ledHei
     block.shadowCells = rasterizeConvexPolygon(grid, blockShadowOutline(block, ledHeight));
     block.footCells = rasterizeConvexPolygon(grid, block.footprint);
     if (!block.shadowCells.length) return null;
+    if (grid.look) grid.look.strategy.describePeg(grid.look, block);
     return block;
   };
   const randomTurn = () => (random() * 2 - 1) * SCATTER_MAX_RANDOM_TURN_DEG * randomness;
@@ -74,6 +80,14 @@ function placeScatteredPegs({ settings, target, ledPosition, pixelsPerMm, ledHei
     if (cell < 0) return null;
     const [x, y] = gridCellCentre(grid, cell);
     return createPeg(x + (random() - 0.5) * grid.cellSize, y + (random() - 0.5) * grid.cellSize, randomTurn(), randomSize(), randomHeightFactor());
+  };
+
+  /** A low peg where the lamp-off look wants more material (its shadow must stay inside the dark part), or null. */
+  const randomDecoyForLook = () => {
+    const spot = grid.look && grid.look.strategy.suggestSpot(grid.look, random);
+    if (!spot) return null;
+    const heightFactor = MIN_HEIGHT_FACTOR + random() * (DECOY_MAX_HEIGHT_FACTOR - MIN_HEIGHT_FACTOR);
+    return createPeg(spot[0], spot[1], randomTurn(), randomSize(), heightFactor);
   };
 
   // 1. Greedy random placement.
@@ -100,7 +114,7 @@ function placeScatteredPegs({ settings, target, ledPosition, pixelsPerMm, ledHei
     const accept = (delta) => delta >= 0 || random() < Math.exp(delta / temperature);
     const choice = random();
     if (choice < ANNEAL_ADD_PROBABILITY) {
-      const peg = randomPegInUncoveredDark();
+      const peg = (grid.look && random() < ANNEAL_DECOY_SHARE ? randomDecoyForLook() : null) || randomPegInUncoveredDark();
       if (!peg) continue;
       const delta = applyPegToGrid(grid, peg, 1);
       if (accept(delta)) { pegs.push(peg); acceptedChanges++; } else applyPegToGrid(grid, peg, -1);
@@ -124,10 +138,11 @@ function placeScatteredPegs({ settings, target, ledPosition, pixelsPerMm, ledHei
     }
   }
 
-  for (const peg of pegs) { delete peg.shadowCells; delete peg.footCells; }
+  const lookSummary = grid.look ? { strategyId: lookStrategy.id, ...lookStrategy.summarize(grid.look) } : null;
+  for (const peg of pegs) { delete peg.shadowCells; delete peg.footCells; delete peg.lookCells; delete peg.lookShares; }
   return {
     blocks: pegs,
-    summary: { coverageAfterPlacement, finalCoverage: grid.coveredDarkCount / Math.max(1, grid.darkCellCount), learningSteps, acceptedChanges },
+    summary: { coverageAfterPlacement, finalCoverage: grid.coveredDarkCount / Math.max(1, grid.darkCellCount), learningSteps, acceptedChanges, look: lookSummary },
   };
 }
 
@@ -213,6 +228,7 @@ function applyPegToGrid(grid, peg, sign) {
     if (sign > 0) { if (grid.footCount[cell]++ >= 1) delta -= SCATTER_OVERLAP_COST; }
     else if (--grid.footCount[cell] >= 1) delta += SCATTER_OVERLAP_COST;
   }
+  if (grid.look) delta += grid.look.strategy.applyPeg(grid.look, peg, sign);
   return delta - sign * SCATTER_PEG_COST;
 }
 

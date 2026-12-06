@@ -44,6 +44,21 @@ const SHADE_PRESETS = [
     settings: { blockShape: 'freeform', detailStrategy: 'finer-outside', pegWidthMm: 2.5, blockLayoutStyle: 'regular', ledDistanceMm: 150, maxBlockHeightMm: 120, lampKeepOutRadiusMm: 20, ledEmitterSizeMm: 1 },
   },
   {
+    id: 'terrain-hills', name: 'Terrain: rolling hills', engineId: TERRAIN_ENGINE_ID,
+    description: 'One printed landscape. The picture appears as shadows on the hills, seen from above. No holes, so text works.',
+    settings: { terrainFloorStyle: 'rolling-hills', terrainHillHeightMm: 8, terrainHillSizeMm: 60, terrainCellMm: 1, terrainMaxReliefMm: 60, ledDistanceMm: 150, lampKeepOutRadiusMm: 10, ledEmitterSizeMm: 1 },
+  },
+  {
+    id: 'terrain-tall-ridges', name: 'Terrain: high lamp, tall ridges', engineId: TERRAIN_ENGINE_ID,
+    description: 'Lamp high above, tall ridges: fewer ridges in a row, so fewer thin light lines in big dark areas.',
+    settings: { terrainFloorStyle: 'rolling-hills', terrainHillHeightMm: 10, terrainHillSizeMm: 80, terrainCellMm: 1, terrainMaxReliefMm: 120, ledDistanceMm: 250, lampKeepOutRadiusMm: 10, ledEmitterSizeMm: 1.5 },
+  },
+  {
+    id: 'terrain-flat-sharp', name: 'Terrain: flat floor, sharpest', engineId: TERRAIN_ENGINE_ID,
+    description: 'Level floor and fine 0.8 mm surface cells for the crispest edges. Bigger file.',
+    settings: { terrainFloorStyle: 'flat', terrainCellMm: 0.8, terrainMaxReliefMm: 80, ledDistanceMm: 200, lampKeepOutRadiusMm: 8, ledEmitterSizeMm: 0.8 },
+  },
+  {
     id: 'classic-wall-lamp', name: 'Classic wall lamp', engineId: CYLINDER_ENGINE_ID,
     description: 'Cut-out tube on the wall, like the Instagram lamps.',
     settings: { tubeRadiusMm: 35, ledDistanceMm: 120, cellSizeMm: 0.6, wallThicknessMm: 1.2, rimHeightMm: 2, ledEmitterSizeMm: 1.5, islandMode: 'skin' },

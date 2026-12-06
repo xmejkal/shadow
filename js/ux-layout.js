@@ -66,6 +66,8 @@
     for (const selector of ADVANCED_SELECTORS) for (const element of document.querySelectorAll(selector)) element.classList.add('adv-only');
     const below = document.querySelector(BELOW_SELECTOR);
     if (below) getEffectPanel().after(below);
+    const hiddenShapes = document.getElementById('hiddenShapes');          // the hidden-shape mode keeps its own card, right under the object
+    if (hiddenShapes && below) below.after(hiddenShapes);
     const toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.className = 'btn advanced-toggle';
@@ -76,7 +78,7 @@
       toggle.setAttribute('aria-expanded', String(open));
       toggle.lastElementChild.textContent = open ? '▴' : '▾';
     });
-    (below || getEffectPanel()).after(toggle);
+    (document.getElementById('hiddenShapes') || below || getEffectPanel()).after(toggle);
     UX.advancedToggle = toggle;
   }
 

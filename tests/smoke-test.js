@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
 
 const PAGE_URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
 const LOCAL_LIBS = process.env.SHADOW_ART_LOCAL_LIBS;
-const ENGINE_IDS = ['standing-blocks', 'cylinder-stencil'];
+const ENGINE_IDS = ['standing-blocks', 'cylinder-stencil', 'terrain-board'];
 const SAMPLE_NAMES = ['bird', 'moon'];
 const RESULT_TIMEOUT_MS = 60000;
 const REGENERATE_SETTLE_MS = 800;
@@ -39,6 +39,8 @@ async function waitForResult(page) {
   await routeLibrariesLocally(page);
   await page.goto(PAGE_URL);
   await page.waitForFunction(() => window.shadeTool, null, { timeout: RESULT_TIMEOUT_MS });
+  // The classic controls live behind the Advanced toggle since the UX rework.
+  await page.evaluate(() => document.body.classList.add('show-advanced'));
 
   let failures = 0;
   for (const engineId of ENGINE_IDS) {

@@ -2,7 +2,7 @@
 'use strict';
 
 /* Engine registry: add new engines here (each lives in js/engines/). */
-const SHADE_ENGINES = [cylinderStencilEngine, standingBlocksEngine];
+const SHADE_ENGINES = [cylinderStencilEngine, standingBlocksEngine, terrainBoardEngine];
 const findEngine = (engineId) => SHADE_ENGINES.find((engine) => engine.id === engineId) || SHADE_ENGINES[0];
 
 /* ------------------------------------------------------------------ *
@@ -207,9 +207,13 @@ function renderTestPictureSelect() {
 }
 function requestSliderResort() { state.resortSlidersPending = true; state.sliderOrder = null; state.settingImpacts = null; if (typeof resetPreviewTools === 'function') resetPreviewTools(); }
 function loadTestPicture(pictureId) {
-  requestSliderResort();
   const picture = TEST_PICTURES.find((candidate) => candidate.id === pictureId);
-  if (!picture) return;
+  if (picture) loadPictureDefinition(picture);
+}
+/** Loads a picture object { id, name, ledAt, draw } as the wanted shadow (built-in test pictures and hidden pairs). */
+function loadPictureDefinition(picture) {
+  const pictureId = picture.id;
+  requestSliderResort();
   const raster = rasterizeTestPicture(picture);
   state.sourceLuminance = raster;
   state.sourceCanvas = raster.canvas;
@@ -229,7 +233,7 @@ function rebuildTargetMask() {
   const source = state.sourceLuminance;
   if (!source) return;
   const { darkMask, thresholdUsed } = buildDarkMask(source, state.settings);
-  state.target = { widthPx: source.widthPx, heightPx: source.heightPx, darkMask };
+  state.target = { widthPx: source.widthPx, heightPx: source.heightPx, darkMask, lookTarget: state.lookTarget || null };
   if (state.settings.autoThreshold) {
     // Show the automatically chosen threshold on the slider and number box.
     state.settings.darknessThreshold = Math.round(thresholdUsed * 100) / 100;
@@ -256,13 +260,19 @@ function scheduleRegenerate(delay = REGENERATE_DEBOUNCE_MS) {
   drawWall();
   state.regenerateTimer = setTimeout(regenerate, delay);
 }
+/* Background and drag-time plans must stay fast: scattered placement is capped to a few learning steps there
+ * (a full run can take many seconds), and the hidden look is left out of the background measurements. */
+const BACKGROUND_MAX_LEARNING_STEPS = 1500;
+const cappedLearningSettings = (settings) => ({ ...settings, learningSteps: Math.min(settings.learningSteps, BACKGROUND_MAX_LEARNING_STEPS) });
+const backgroundSettings = (settings) => ({ ...cappedLearningSettings(settings), lampOffLookId: LOOK_NONE_ID });
+
 /** Fast preview while a slider moves: plan + small simulation, no mesh. */
 function runQuickPreview() {
   state.quickPreviewPending = false;
   if (!state.target) return;
   try {
     const engine = findEngine(state.settings.engineId);
-    const design = engine.plan(state.settings, state.target, state.ledPosition);
+    const design = engine.plan(cappedLearningSettings(state.settings), state.target, state.ledPosition);
     state.design = design;
     state.simulation = simulateShadow(design, state.target, true);
     state.triangles = null;
@@ -377,7 +387,7 @@ function measureSettingImpacts() {
   if (!state.target || !state.design) return;
   const runToken = ++state.impactRunToken;
   const engine = findEngine(state.settings.engineId);
-  const baseSettings = { ...state.settings }, target = state.target, ledPosition = state.ledPosition;
+  const baseSettings = backgroundSettings(state.settings), target = state.target, ledPosition = state.ledPosition;
   const simulate = (settings) => simulateShadow(engine.plan(settings, target, ledPosition), target, true, IMPACT_SIMULATION_LONG_SIDE_PX);
   let baseline;
   try { baseline = simulate(baseSettings); } catch { return; }
@@ -504,7 +514,7 @@ function computePresetPreviews() {
     const factsElement = document.getElementById(`preset-facts-${preset.id}`);
     try {
       const engine = findEngine(preset.engineId);
-      const design = engine.plan(settingsForPreset(preset), state.target, state.ledPosition);
+      const design = engine.plan(backgroundSettings(settingsForPreset(preset)), state.target, state.ledPosition);
       const simulation = simulateShadow(design, state.target, true, PRESET_THUMBNAIL_LONG_SIDE_PX);
       const { match } = compareShadowWithPicture(simulation, state.target);
       results.push({ presetId: preset.id, match });
@@ -672,8 +682,10 @@ function setView(view) {
     original: '<span>The picture as loaded, before cleanup. Compare with "Wanted shadow" while using the photo cleanup sliders.</span>',
     shadow: '<span>What the surface would show with this design and LED size. Drag the sliders below to play.</span>',
     diff: `<span><i style="background:rgb(${MISSING_SHADOW_RGB})"></i>shadow missing</span><span><i style="background:rgb(${EXTRA_SHADOW_RGB})"></i>extra shadow</span>`,
-    daylight: `<span>The piece with the lamp off, in soft daylight.</span>` +
-      `<label class="inline-control">Sun from <input type="range" id="daylightAngle" min="0" max="355" step="5" value="${daylightView.sunAngleDeg}" aria-label="Direction of the daylight"></label>` +
+    look: '<span>The hidden picture the blocks should draw with the lamp off. Block tops are drawn over it, so you can see how well they follow it.</span>',
+    daylight: `<span>The piece with the lamp off.</span>` +
+      `<label class="inline-control">Lighting <select id="daylightLighting" aria-label="Kind of light in the lamp-off view">${DAYLIGHT_LIGHTING_STRATEGIES.map((strategy) => `<option value="${strategy.id}" ${strategy.id === daylightView.lightingId ? 'selected' : ''}>${strategy.label}</option>`).join('')}</select></label>` +
+      `<label class="inline-control">Light from <input type="range" id="daylightAngle" min="0" max="355" step="5" value="${daylightView.sunAngleDeg}" aria-label="Direction of the daylight"></label>` +
       `<label class="inline-control"><input type="checkbox" id="daylightTilt" ${daylightView.isTilted ? 'checked' : ''}> Tilted view</label>`,
   };
   elements.wallLegend.innerHTML = legends[view];
@@ -689,7 +701,9 @@ function drawWall() {
     updateDockStatus();
     return; // the lamp is off: no LED marker or engine overlays
   }
-  if (state.view === 'original' && state.sourceCanvas) {
+  if (state.view === 'look' && typeof drawLookView === 'function' && state.lookTarget) {
+    drawLookView(context, canvas);
+  } else if (state.view === 'original' && state.sourceCanvas) {
     context.drawImage(state.sourceCanvas, 0, 0, canvas.width, canvas.height);
   } else if (state.view === 'target' || state.view === 'original' || !simulation) {
     const image = context.createImageData(target.widthPx, target.heightPx);
@@ -736,8 +750,77 @@ function drawWall() {
 const DAYLIGHT_SUN_ELEVATION_DEG = 32;
 const DAYLIGHT_TILT_ELEVATION_DEG = 38;      // camera elevation for the tilted view
 const DAYLIGHT_SHADOW_MAP_SIZE = 2048;
-const DAYLIGHT_GROUND_COLOUR = 0xf1e6d3;
-const daylightView = { sunAngleDeg: 135, isTilted: true, renderer: null, renderedKey: null, renderedCanvas: null };
+const DAYLIGHT_GROUND_COLOUR = 0x6b5a45;      // the table the piece stands on (kept mid-dark: the lights add up to more than 1, light colours burn out to white)
+const DAYLIGHT_BACKDROP_COLOUR = 0x2b2e34;    // dark surround, so the table reads as a slab with an edge
+const DAYLIGHT_SLAB_EDGE_COLOUR = 0x3a3226;   // the table's side faces
+const DAYLIGHT_PLATE_COLOUR = 0x8e9aa6;       // the printed ground plate: cool grey, clearly different from the warm blocks standing on it
+const DAYLIGHT_SLAB_THICKNESS_MM = 8;
+// isTilted false: the lamp-off view opens from straight above, lined up with the other views
+const daylightView = { sunAngleDeg: 135, isTilted: false, lightingId: 'room', renderer: null, renderedKey: null, renderedCanvas: null };
+
+/* Room light: several soft lights spread around the chosen direction, so shadows are short with blurred edges. */
+const ROOM_LIGHT_ELEVATION_DEG = 62;
+const ROOM_LIGHT_SAMPLE_OFFSETS_DEG = [[0, 0], [18, 0], [-18, 0], [0, 12], [10, -10], [-10, -10]];   // [azimuth, elevation] offsets, one soft-shadow sample each
+const ROOM_LIGHT_TOTAL_INTENSITY = 0.8;
+const ROOM_LIGHT_SHADOW_MAP_SIZE = 1024;
+const ROOM_FILL_LIGHT = { skyColour: 0xfff6e8, groundColour: 0x9a9080, intensity: 0.9 };
+const LOW_SUN_FILL_LIGHT = { skyColour: 0xfff6e8, groundColour: 0x8a8070, intensity: 0.65 };
+
+/**
+ * Adds one directional light that casts a shadow over the whole picture area.
+ * `scene` is a THREE.Scene; `view` carries sceneRadius and totalHeightMm. Returns the light.
+ */
+function addShadowCastingDirectionalLight(scene, view, { azimuthDeg, elevationDeg, intensity, colour, shadowMapSize }) {
+  const azimuth = azimuthDeg * Math.PI / 180, elevation = elevationDeg * Math.PI / 180;
+  const distance = view.sceneRadius * 3 + view.totalHeightMm * 2;
+  const light = new THREE.DirectionalLight(colour, intensity);
+  light.position.set(Math.cos(azimuth) * Math.cos(elevation) * distance, Math.sin(azimuth) * Math.cos(elevation) * distance, Math.sin(elevation) * distance);
+  light.castShadow = true;
+  light.shadow.mapSize.set(shadowMapSize, shadowMapSize);
+  const reach = view.sceneRadius * 1.2;
+  Object.assign(light.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: distance * 2.5 });
+  light.shadow.bias = -0.0004;
+  scene.add(light); scene.add(light.target);
+  return light;
+}
+
+/** Lighting strategy: a low sun giving one long, crisp-ish shadow. Returns the shadow-casting lights. */
+function addLowSunLights(scene, view) {
+  scene.add(new THREE.HemisphereLight(LOW_SUN_FILL_LIGHT.skyColour, LOW_SUN_FILL_LIGHT.groundColour, LOW_SUN_FILL_LIGHT.intensity));
+  return [addShadowCastingDirectionalLight(scene, view, { azimuthDeg: view.lightAzimuthDeg, elevationDeg: DAYLIGHT_SUN_ELEVATION_DEG, intensity: 0.95, colour: 0xfff1dc, shadowMapSize: DAYLIGHT_SHADOW_MAP_SIZE })];
+}
+
+/** Lighting strategy: normal room light, strong ambient fill plus a cluster of soft lights from high up. Returns the shadow-casting lights. */
+function addRoomLights(scene, view) {
+  scene.add(new THREE.HemisphereLight(ROOM_FILL_LIGHT.skyColour, ROOM_FILL_LIGHT.groundColour, ROOM_FILL_LIGHT.intensity));
+  const perLightIntensity = ROOM_LIGHT_TOTAL_INTENSITY / ROOM_LIGHT_SAMPLE_OFFSETS_DEG.length;
+  return ROOM_LIGHT_SAMPLE_OFFSETS_DEG.map(([azimuthOffsetDeg, elevationOffsetDeg]) => addShadowCastingDirectionalLight(scene, view, {
+    azimuthDeg: view.lightAzimuthDeg + azimuthOffsetDeg, elevationDeg: ROOM_LIGHT_ELEVATION_DEG + elevationOffsetDeg,
+    intensity: perLightIntensity, colour: 0xfff4e6, shadowMapSize: ROOM_LIGHT_SHADOW_MAP_SIZE,
+  }));
+}
+
+/** Swappable lighting for the lamp-off view: add an entry here to offer another kind of light. */
+const DAYLIGHT_LIGHTING_STRATEGIES = [
+  { id: 'room', label: 'Room light', addLights: addRoomLights },
+  { id: 'sun', label: 'Low sun', addLights: addLowSunLights },
+];
+const findDaylightLighting = (lightingId) => DAYLIGHT_LIGHTING_STRATEGIES.find((strategy) => strategy.id === lightingId) || DAYLIGHT_LIGHTING_STRATEGIES[0];
+
+/**
+ * Per-vertex colours for the piece: triangles that lie entirely at or below the ground (the ground plate)
+ * get `plateColour`, everything else (blocks, tube) gets `objectColour`. Colours are 0xRRGGBB numbers.
+ */
+function colourPieceTriangles(triangles, objectColour, plateColour) {
+  const colours = new Float32Array(triangles.length);
+  const object = new THREE.Color(objectColour), plate = new THREE.Color(plateColour);
+  for (let offset = 0; offset < triangles.length; offset += 9) {
+    const isOnGround = Math.max(triangles[offset + 2], triangles[offset + 5], triangles[offset + 8]) <= 1e-6;
+    const colour = isOnGround ? plate : object;
+    for (let vertex = 0; vertex < 3; vertex++) colours.set([colour.r, colour.g, colour.b], offset + vertex * 3);
+  }
+  return colours;
+}
 
 function drawDaylightView(context, canvas) {
   const { design, triangles } = state;
@@ -751,7 +834,7 @@ function drawDaylightView(context, canvas) {
     else message('Release the slider to see the piece.');
     return;
   }
-  const renderKey = [triangles.length, triangles[0], triangles[triangles.length - 1], daylightView.sunAngleDeg, daylightView.isTilted, canvas.width, canvas.height].join('|');
+  const renderKey = [triangles.length, triangles[0], triangles[triangles.length - 1], daylightView.sunAngleDeg, daylightView.isTilted, daylightView.lightingId, canvas.width, canvas.height].join('|');
   if (daylightView.renderedKey !== renderKey) {
     daylightView.renderedCanvas = renderDaylightScene(design, triangles, canvas.width, canvas.height);
     daylightView.renderedKey = renderKey;
@@ -770,7 +853,7 @@ function renderDaylightScene(design, triangles, width, height) {
   const renderer = daylightView.renderer;
   renderer.setSize(width, height, false);
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(DAYLIGHT_GROUND_COLOUR);
+  scene.background = new THREE.Color(DAYLIGHT_BACKDROP_COLOUR);
 
   // Picture area in mm, relative to the lamp axis (x right, y up), so the top view lines up with the wall canvas.
   const left = -design.ledPosition.xPx / design.pixelsPerMm, right = (state.target.widthPx - design.ledPosition.xPx) / design.pixelsPerMm;
@@ -781,23 +864,19 @@ function renderDaylightScene(design, triangles, width, height) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(triangles, 3));
   geometry.computeVertexNormals();
-  const piece = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: design.engine.meshColor, roughness: 0.75, metalness: 0, side: THREE.DoubleSide }));
+  geometry.setAttribute('color', new THREE.BufferAttribute(colourPieceTriangles(triangles, design.engine.meshColor, DAYLIGHT_PLATE_COLOUR), 3));
+  const piece = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0, side: THREE.DoubleSide }));
   piece.castShadow = true; piece.receiveShadow = true;
   scene.add(piece);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(sceneRadius * 6, sceneRadius * 6), new THREE.MeshStandardMaterial({ color: DAYLIGHT_GROUND_COLOUR, roughness: 1 }));
-  ground.position.z = groundZ - 0.05; ground.receiveShadow = true;
+  // The floor is a slab exactly as big as the picture area: light top, darker sides, on a dark surround.
+  const slabMaterials = [DAYLIGHT_SLAB_EDGE_COLOUR, DAYLIGHT_SLAB_EDGE_COLOUR, DAYLIGHT_SLAB_EDGE_COLOUR, DAYLIGHT_SLAB_EDGE_COLOUR, DAYLIGHT_GROUND_COLOUR, DAYLIGHT_SLAB_EDGE_COLOUR]
+    .map((colour) => new THREE.MeshStandardMaterial({ color: colour, roughness: 1 }));   // box faces: +x, -x, +y, -y, top, bottom
+  const ground = new THREE.Mesh(new THREE.BoxGeometry(right - left, top - bottom, DAYLIGHT_SLAB_THICKNESS_MM), slabMaterials);
+  ground.position.set((left + right) / 2, (top + bottom) / 2, groundZ - 0.05 - DAYLIGHT_SLAB_THICKNESS_MM / 2);
+  ground.receiveShadow = true;
   scene.add(ground);
 
-  scene.add(new THREE.HemisphereLight(0xfff6e8, 0x8a8070, 0.65));
-  const sun = new THREE.DirectionalLight(0xfff1dc, 0.95);
-  const azimuth = daylightView.sunAngleDeg * Math.PI / 180, elevation = DAYLIGHT_SUN_ELEVATION_DEG * Math.PI / 180;
-  const sunDistance = sceneRadius * 3 + design.totalHeightMm * 2;
-  sun.position.set(Math.cos(azimuth) * Math.cos(elevation) * sunDistance, Math.sin(azimuth) * Math.cos(elevation) * sunDistance, Math.sin(elevation) * sunDistance);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(DAYLIGHT_SHADOW_MAP_SIZE, DAYLIGHT_SHADOW_MAP_SIZE);
-  Object.assign(sun.shadow.camera, { left: -sceneRadius * 1.2, right: sceneRadius * 1.2, top: sceneRadius * 1.2, bottom: -sceneRadius * 1.2, near: 1, far: sunDistance * 2.5 });
-  sun.shadow.bias = -0.0004;
-  scene.add(sun); scene.add(sun.target);
+  const shadowLights = findDaylightLighting(daylightView.lightingId).addLights(scene, { sceneRadius, totalHeightMm: design.totalHeightMm, lightAzimuthDeg: daylightView.sunAngleDeg });
 
   let camera;
   const cameraDistance = sceneRadius * 4 + design.totalHeightMm * 4;
@@ -814,7 +893,8 @@ function renderDaylightScene(design, triangles, width, height) {
     camera.lookAt(0, 0, 0);
   }
   renderer.render(scene, camera);
-  geometry.dispose(); piece.material.dispose(); ground.geometry.dispose(); ground.material.dispose(); sun.shadow.map && sun.shadow.map.dispose();
+  geometry.dispose(); piece.material.dispose(); ground.geometry.dispose(); slabMaterials.forEach((material) => material.dispose());
+  for (const light of shadowLights) light.shadow.map && light.shadow.map.dispose();
   const snapshot = document.createElement('canvas');
   snapshot.width = width; snapshot.height = height;
   snapshot.getContext('2d').drawImage(renderer.domElement, 0, 0);
@@ -822,11 +902,14 @@ function renderDaylightScene(design, triangles, width, height) {
 }
 
 /* ---------- Pinned preview: the picture stays docked at the top while the settings scroll under it ---------- */
-const VIEW_NAMES = { original: 'Original photo', target: 'Wanted shadow', shadow: 'Simulated shadow', diff: 'Differences', daylight: 'Lamp off' };
+const VIEW_NAMES = { original: 'Original photo', target: 'Wanted shadow', shadow: 'Simulated shadow', diff: 'Differences', daylight: 'Lamp off', look: 'Hidden look' };
 /** Shows the current match score next to the view tabs, so it stays visible while docked. */
 function updateDockStatus() {
   const label = document.getElementById('dockMatch');
-  if (label) label.textContent = state.lastComparison ? `Match ${Math.round(state.lastComparison.match * 100)} %` : '';
+  if (!label) return;
+  const lookSummary = state.design && state.design.scatterSummary && state.design.scatterSummary.look;
+  const shadowText = state.lastComparison ? `Shadow ${Math.round(state.lastComparison.match * 100)} %` : '';
+  label.textContent = lookSummary ? `${shadowText} · Look ${Math.round(lookSummary.match * 100)} %` : shadowText.replace('Shadow', 'Match');
 }
 /** Adds `is-stuck` to the dock once the page scrolls past its top, which makes the picture a little smaller. */
 function initPreviewDock() {
@@ -991,12 +1074,13 @@ elements.wallLegend.addEventListener('input', (event) => {
 });
 elements.wallLegend.addEventListener('change', (event) => {
   if (event.target.id === 'daylightTilt') { daylightView.isTilted = event.target.checked; drawWall(); }
+  if (event.target.id === 'daylightLighting') { daylightView.lightingId = event.target.value; drawWall(); }
 });
 document.getElementById('photoCleanupButton').addEventListener('click', applyPhotoCleanup);
 initViewer();
 initPreviewDock();
-setView('target');
 loadTestPicture('bird');
+setView('shadow');   // the simulated shadow is the main view, so the page opens on it (loading a picture itself switches to 'target', so this comes after)
 
 (async () => {
   // The artifact runtime may attach window.claude shortly after load.

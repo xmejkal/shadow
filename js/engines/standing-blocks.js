@@ -31,6 +31,13 @@ const ROTATION_MIN_GAIN = 0.03;        // a turn must improve the block's score 
 const MAP_CANVAS_WIDTH_PX = 900;
 const BLOCK_SHORT_RGB = [232, 204, 156];
 const BLOCK_TALL_RGB = [112, 66, 32];
+/* Block tops drawn over the wall preview: kept faint so the shadow stays the main thing. */
+const BLOCK_TOP_OPACITY_BY_VIEW = { target: 0.4, diff: 0, look: 0.85 };
+const BLOCK_OUTLINE_OPACITY_BY_VIEW = { shadow: 0.12, target: 0.45, diff: 0.4, look: 0.6 };
+/* In the simulated shadow view the block tops are painted in the shadow colour, so tops and shadow read as one dark
+   shape and the shadow is what stands out. 1 = exactly the shadow colour, 0 = the lit ground colour. */
+const SIMULATED_TOP_SHADOW_SHARE = 0.85;
+const BLOCK_OUTLINE_RGB = '60,34,12';
 
 const ANGULAR_BUCKET_COUNT = 2048;        // shadow lookup: obstacles are filed by the angles their shadows cover
 const ANGULAR_BUCKET_WIDTH = 2 * Math.PI / ANGULAR_BUCKET_COUNT;
@@ -321,8 +328,14 @@ const standingBlocksEngine = {
       context.beginPath();
       block.footprint.map(toCanvas).forEach(([x, y], index) => (index ? context.lineTo(x, y) : context.moveTo(x, y)));
       context.closePath();
-      if (view !== 'diff') { context.fillStyle = blockColour(block.height, design, view === 'shadow' ? 0.95 : 0.8); context.fill(); }
-      context.strokeStyle = view === 'diff' ? 'rgba(90,52,20,0.9)' : 'rgba(60,34,12,0.7)';
+      if (view === 'shadow') {
+        const topRgb = WALL_LIT_RGB.map((lit, channel) => Math.round(lit + (WALL_SHADOW_RGB[channel] - lit) * SIMULATED_TOP_SHADOW_SHARE));
+        context.fillStyle = `rgb(${topRgb})`; context.fill();
+      } else {
+        const topOpacity = BLOCK_TOP_OPACITY_BY_VIEW[view] ?? 0.4;
+        if (topOpacity > 0) { context.fillStyle = blockColour(block.height, design, topOpacity); context.fill(); }
+      }
+      context.strokeStyle = `rgba(${BLOCK_OUTLINE_RGB},${BLOCK_OUTLINE_OPACITY_BY_VIEW[view] ?? 0.45})`;
       context.stroke();
     }
     context.restore();
@@ -370,6 +383,7 @@ const standingBlocksEngine = {
       design.scatterSummary
         ? { label: 'Placement', value: `scattered: ${design.blocks.length} pegs, ${Math.round(design.scatterSummary.coverageAfterPlacement * 100)} % → ${Math.round(design.scatterSummary.finalCoverage * 100)} % covered after ${design.scatterSummary.learningSteps} learning steps` }
         : { label: 'Detail', value: `${findDetailStrategy(settings.detailStrategy).label}, ${design.rings.length} ring${design.rings.length > 1 ? 's' : ''}` },
+      ...describeLampOffLook(design),
       ...(settings.blockShape === 'freeform' && design.freeformFallbackCount ? [{ label: 'Long shadows done with box chains', value: String(design.freeformFallbackCount) }] : []),
       { label: 'Layout style', value: `${findLayoutStyle(settings.blockLayoutStyle).label}${settings.blockLayoutStyle === 'organic' ? `, ${design.randomlyTurnedCount} turned at random` : ''}` },
       { label: 'Shadows split over several blocks', value: String(design.chainedRunCount) },
@@ -695,10 +709,14 @@ function doesRayHitBlock(block, ledOffsetX, ledOffsetY, ledHeight, groundX, grou
   return clipSlab(originAlong, directionAlong, block.depth / 2) && clipSlab(originAcross, directionAcross, block.width / 2);
 }
 
-function blockColour(height, design, alpha) {
+/** Colour of a block on the height scale, from short (light) to tall (dark), as [r, g, b]. */
+function blockColourRgb(height, design) {
   const span = Math.max(1e-6, design.tallestBlock - design.minBlockHeightUsed);
   const mix = Math.min(1, Math.max(0, (height - design.minBlockHeightUsed) / span));
-  const rgb = BLOCK_SHORT_RGB.map((short, channel) => Math.round(short + (BLOCK_TALL_RGB[channel] - short) * mix));
+  return BLOCK_SHORT_RGB.map((short, channel) => Math.round(short + (BLOCK_TALL_RGB[channel] - short) * mix));
+}
+function blockColour(height, design, alpha) {
+  const rgb = blockColourRgb(height, design);
   return `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${alpha})`;
 }
 
@@ -719,4 +737,14 @@ function buildPlacementTemplateSvg(design) {
 ${polygons}
 </svg>
 `;
+}
+
+/** Stats rows for the hidden-shape mode (lamp-off look); empty when the mode is off or has no look picture yet. */
+function describeLampOffLook(design) {
+  const lookSummary = design.scatterSummary && design.scatterSummary.look;
+  if (!lookSummary) return design.settings.lampOffLookId !== LOOK_NONE_ID ? [{ label: 'Hidden look', value: 'no look picture yet: pick a pair or load one', isWarning: true }] : [];
+  return [
+    { label: 'Hidden look match', value: `${Math.round(lookSummary.match * 100)} %`, isWarning: lookSummary.match < 0.4 },
+    { label: 'Hidden look that fits in the shadow', value: `${Math.round(lookSummary.reachableShare * 100)} %`, isWarning: lookSummary.reachableShare < 0.8 },
+  ];
 }

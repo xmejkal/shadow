@@ -1,0 +1,145 @@
+/* Hidden-shape pairs: ready-made combinations of two pictures.
+ * The lamp-off look is what the blocks draw when the lamp is off; the shadow is what appears when it is on.
+ * Both are drawn in code on the 1200 x 800 test-picture canvas (black ink on white), no image files.
+ *
+ * Rule for a good pair: the look must fit inside the dark part of the shadow picture, because a block
+ * can only stand where its own shadow lands on dark parts. Pairs are ordered from simple to fun.
+ * Each pair also says where the lamp goes and which settings suit it. */
+'use strict';
+
+const PAIR_CENTRE_X = 600;
+const PAIR_CENTRE_Y = 400;
+const HEART_CENTRE_Y = 330;     // the pairs' heart is bigger than the test-picture heart, to leave room for the hidden look
+const HEART_SIZE = 420;
+const PAIR_BASE_SETTINGS = {
+  wallImageWidthMm: 400, engineId: BLOCKS_ENGINE_ID, placementStrategy: 'scattered', blockShape: 'box', lampOffLookId: LOOK_TOP_VIEW_DOTS_ID,
+  lookStrength: 8, lookDensityPercent: 45, lookCellMm: 8, learningSteps: 20000, pegWidthMm: 5, blockDepthMm: 6,
+  ledDistanceMm: 150, maxBlockHeightMm: 120, lampKeepOutRadiusMm: 20, layoutRandomness: 0.6, includeGroundPlate: true,
+};
+
+/** Outline of the example face profile, clockwise from the top of the head (design pixels). The bottom corners lie below the picture, so the shoulders run off its edge. */
+const FACE_PROFILE_POINTS = [
+  [520, 60], [640, 90], [720, 170], [745, 250], [748, 300], [762, 336], [806, 392], [792, 410], [752, 418],
+  [764, 442], [756, 458], [766, 478], [752, 512], [742, 548], [702, 588], [664, 604], [656, 664], [704, 706],
+  [820, 744], [920, 840], [140, 840], [200, 750], [330, 696], [404, 640], [382, 562], [300, 500],
+  [254, 400], [272, 262], [354, 132], [438, 78],
+];
+
+/** A smooth closed curve through the points (Catmull-Rom turned into cubic Bezier segments). */
+function smoothClosedPath(points, tension = 0.5) {
+  const path = new Path2D();
+  const count = points.length;
+  path.moveTo(points[0][0], points[0][1]);
+  for (let index = 0; index < count; index++) {
+    const before = points[(index - 1 + count) % count], from = points[index], to = points[(index + 1) % count], after = points[(index + 2) % count];
+    path.bezierCurveTo(
+      from[0] + (to[0] - before[0]) * tension / 3, from[1] + (to[1] - before[1]) * tension / 3,
+      to[0] - (after[0] - from[0]) * tension / 3, to[1] - (after[1] - from[1]) * tension / 3,
+      to[0], to[1]);
+  }
+  path.closePath();
+  return path;
+}
+
+/** Solid black shapes used as shadows. */
+const SHADOW_SHAPES = {
+  disc: (context) => { context.fillStyle = INK; context.beginPath(); context.arc(PAIR_CENTRE_X, PAIR_CENTRE_Y, 340, 0, 2 * Math.PI); context.fill(); },
+  heart: (context) => { context.fillStyle = INK; context.fill(heartPath(PAIR_CENTRE_X, HEART_CENTRE_Y, HEART_SIZE)); },
+  star: (context) => { context.fillStyle = INK; context.fill(starPath(PAIR_CENTRE_X, 420, 350)); },
+  /** A face in profile looking right, with neck and shoulders: the built-in example for "a name hidden in a face". */
+  faceProfile: (context) => { context.fillStyle = INK; context.fill(smoothClosedPath(FACE_PROFILE_POINTS)); },
+  roundedSquare: (context) => {
+    context.fillStyle = INK; context.beginPath();
+    context.roundRect(70, 40, 1060, 720, 110); context.fill();
+  },
+};
+
+/** Looks (the picture the blocks draw with the lamp off). */
+const LOOK_DRAWINGS = {
+  smiley(context) {
+    context.fillStyle = INK; context.strokeStyle = INK; context.lineCap = 'round';
+    context.lineWidth = 40; context.beginPath(); context.arc(PAIR_CENTRE_X, PAIR_CENTRE_Y, 290, 0, 2 * Math.PI); context.stroke();
+    for (const eyeX of [480, 720]) { context.beginPath(); context.ellipse(eyeX, 320, 38, 62, 0, 0, 2 * Math.PI); context.fill(); }
+    context.lineWidth = 48; context.beginPath(); context.arc(PAIR_CENTRE_X, 420, 170, 0.18 * Math.PI, 0.82 * Math.PI); context.stroke();
+  },
+  hill(context) {
+    context.fillStyle = INK;
+    context.beginPath(); context.moveTo(380, 490); context.bezierCurveTo(470, 250, 740, 250, 820, 490); context.closePath(); context.fill();
+    context.beginPath(); context.arc(770, 225, 55, 0, 2 * Math.PI); context.fill();
+  },
+  christmasTree(context) {
+    context.fillStyle = INK;
+    const tier = (topY, bottomY, halfWidth) => { context.beginPath(); context.moveTo(PAIR_CENTRE_X, topY); context.lineTo(PAIR_CENTRE_X + halfWidth, bottomY); context.lineTo(PAIR_CENTRE_X - halfWidth, bottomY); context.closePath(); context.fill(); };
+    tier(150, 290, 95); tier(230, 400, 135); tier(320, 520, 175);
+    context.fillRect(PAIR_CENTRE_X - 28, 515, 56, 60);
+  },
+  catFace(context) {
+    context.fillStyle = INK;
+    context.beginPath(); context.ellipse(PAIR_CENTRE_X, 440, 235, 195, 0, 0, 2 * Math.PI); context.fill();
+    for (const side of [-1, 1]) {
+      context.beginPath(); context.moveTo(PAIR_CENTRE_X + side * 225, 360); context.lineTo(PAIR_CENTRE_X + side * 215, 150); context.lineTo(PAIR_CENTRE_X + side * 70, 270); context.closePath(); context.fill();
+    }
+    context.fillStyle = PAPER;
+    for (const side of [-1, 1]) { context.beginPath(); context.ellipse(PAIR_CENTRE_X + side * 105, 410, 42, 48, 0, 0, 2 * Math.PI); context.fill(); }
+    context.fillStyle = INK;
+    for (const side of [-1, 1]) { context.beginPath(); context.ellipse(PAIR_CENTRE_X + side * 105, 412, 12, 38, 0, 0, 2 * Math.PI); context.fill(); }
+    context.fillStyle = PAPER; context.beginPath(); context.moveTo(PAIR_CENTRE_X - 32, 490); context.lineTo(PAIR_CENTRE_X + 32, 490); context.lineTo(PAIR_CENTRE_X, 530); context.closePath(); context.fill();
+  },
+  loveText(context) {
+    context.fillStyle = INK; context.textAlign = 'center'; context.textBaseline = 'middle';
+    context.font = '900 230px Arial Black, Impact, Arial, sans-serif';
+    context.fillText('LOVE', PAIR_CENTRE_X, 340, 620);
+  },
+  bird(context) { TEST_PICTURES.find((picture) => picture.id === 'bird').draw(context); },
+  yinYang(context) {
+    const radius = 240;
+    context.fillStyle = INK; context.strokeStyle = INK; context.lineWidth = 22;
+    context.beginPath(); context.arc(PAIR_CENTRE_X, PAIR_CENTRE_Y, radius, 0, 2 * Math.PI); context.stroke();
+    context.beginPath();
+    context.arc(PAIR_CENTRE_X, PAIR_CENTRE_Y, radius, Math.PI / 2, Math.PI * 1.5);
+    context.arc(PAIR_CENTRE_X, PAIR_CENTRE_Y - radius / 2, radius / 2, -Math.PI / 2, Math.PI / 2);
+    context.arc(PAIR_CENTRE_X, PAIR_CENTRE_Y + radius / 2, radius / 2, -Math.PI / 2, Math.PI / 2, true);
+    context.fill();
+    context.fillStyle = PAPER; context.beginPath(); context.arc(PAIR_CENTRE_X, PAIR_CENTRE_Y - radius / 2, radius / 6, 0, 2 * Math.PI); context.fill();
+    context.fillStyle = INK; context.beginPath(); context.arc(PAIR_CENTRE_X, PAIR_CENTRE_Y + radius / 2, radius / 6, 0, 2 * Math.PI); context.fill();
+  },
+  skull(context) {
+    context.fillStyle = INK;
+    context.beginPath(); context.ellipse(PAIR_CENTRE_X, 350, 175, 150, 0, 0, 2 * Math.PI); context.fill();
+    context.beginPath(); context.roundRect(PAIR_CENTRE_X - 100, 440, 200, 160, 30); context.fill();
+    context.fillStyle = PAPER;
+    for (const side of [-1, 1]) { context.beginPath(); context.ellipse(PAIR_CENTRE_X + side * 72, 350, 44, 50, 0, 0, 2 * Math.PI); context.fill(); }
+    context.beginPath(); context.moveTo(PAIR_CENTRE_X, 400); context.lineTo(PAIR_CENTRE_X + 22, 448); context.lineTo(PAIR_CENTRE_X - 22, 448); context.closePath(); context.fill();
+    for (const toothX of [-50, -17, 17, 50]) context.fillRect(PAIR_CENTRE_X + toothX - 4, 490, 8, 100);
+  },
+};
+
+const HIDDEN_PAIRS = [
+  { id: 'disc-smiley', level: 'Warm-up', name: 'Plain disc, smiley face',
+    description: 'A round shadow on the wall. The blocks on the floor draw a smiley.',
+    shadow: SHADOW_SHAPES.disc, look: LOOK_DRAWINGS.smiley, ledAt: [0.5, 0.41], settings: {} },
+  { id: 'heart-hill', level: 'Warm-up', name: 'Heart shadow, a hill and the sun',
+    description: 'Lamp off: a quiet hill under the sun. Lamp on: a heart.',
+    shadow: SHADOW_SHAPES.heart, look: LOOK_DRAWINGS.hill, ledAt: [0.5, 0.71], settings: {} },
+  { id: 'star-tree', level: 'Easy', name: 'Star shadow, a Christmas tree',
+    description: 'A tree stands there with the lamp off. Switch it on and a star lights the wall.',
+    shadow: SHADOW_SHAPES.star, look: LOOK_DRAWINGS.christmasTree, ledAt: [0.58, 0.76], settings: {} },
+  { id: 'disc-cat', level: 'Easy', name: 'Full moon shadow, a cat face',
+    description: 'The moon appears with the lamp on. By day the blocks are a cat.',
+    shadow: SHADOW_SHAPES.disc, look: LOOK_DRAWINGS.catFace, ledAt: [0.5, 0.875], settings: {} },
+  { id: 'heart-love', level: 'Medium', name: 'Heart shadow, the word LOVE',
+    description: 'Blocks that spell LOVE throw a heart.',
+    shadow: SHADOW_SHAPES.heart, look: LOOK_DRAWINGS.loveText, ledAt: [0.5, 0.675], settings: { lookCellMm: 7 } },
+  { id: 'disc-yin-yang', level: 'Medium', name: 'Plain disc, yin and yang',
+    description: 'Two swirls of blocks, one round shadow.',
+    shadow: SHADOW_SHAPES.disc, look: LOOK_DRAWINGS.yinYang, ledAt: [0.5, 0.88], settings: { lampKeepOutRadiusMm: 15 } },
+  { id: 'window-bird', level: 'Hard', name: 'Window shadow, a bird in flight',
+    description: 'A big rounded window of shadow. Hidden in the blocks: a bird.',
+    shadow: SHADOW_SHAPES.roundedSquare, look: LOOK_DRAWINGS.bird, ledAt: [0.58, 0.88], settings: { learningSteps: 30000 } },
+  { id: 'heart-skull', level: 'Hard', name: 'Heart shadow, a skull',
+    description: 'Sweet on the wall, spooky on the floor.',
+    shadow: SHADOW_SHAPES.heart, look: LOOK_DRAWINGS.skull, ledAt: [0.5, 0.8], settings: { learningSteps: 30000, lampKeepOutRadiusMm: 12 } },
+];
+
+/** The shadow picture of a pair, shaped like a test picture so the app can load it the same way. */
+const hiddenPairShadowPicture = (pair) => ({ id: `pair-${pair.id}`, name: pair.name, ledAt: pair.ledAt, draw: pair.shadow });

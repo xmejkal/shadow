@@ -23,6 +23,9 @@ const CYLINDER_ENGINE_ID = 'cylinder-stencil';
 const BLOCKS_ENGINE_ID = 'standing-blocks';
 const ONLY_CYLINDER = [CYLINDER_ENGINE_ID];
 const ONLY_BLOCKS = [BLOCKS_ENGINE_ID];
+const TERRAIN_ENGINE_ID = 'terrain-board';
+const ONLY_TERRAIN = [TERRAIN_ENGINE_ID];
+const BLOCKS_AND_TERRAIN = [BLOCKS_ENGINE_ID, TERRAIN_ENGINE_ID];
 
 const DEFAULT_SETTINGS = {
   engineId: BLOCKS_ENGINE_ID,
@@ -40,6 +43,10 @@ const DEFAULT_SETTINGS = {
   lampKeepOutRadiusMm: 20, minShadowLengthMm: 3, blockShape: 'box', blockWidthPercent: 100, maxBlockRotationDeg: 0,
   blockLayoutStyle: 'organic', layoutRandomness: 0.6, layoutSeed: 1, detailStrategy: 'finer-outside', pegWidthMm: 4, placementStrategy: 'scattered', learningSteps: 3000,
   includeGroundPlate: true, groundPlateThicknessMm: 2,
+  // Terrain board
+  terrainMaxReliefMm: 60, terrainCellMm: 1, terrainBaseThicknessMm: 3, terrainClearanceMm: 0.6, terrainShadowTiltPercent: 4, terrainFloorStyle: 'rolling-hills', terrainHillHeightMm: 8, terrainHillSizeMm: 60, terrainCrestLeadMm: 1,
+  // Hidden shape: what the blocks look like with the lamp off (scattered placement only)
+  lampOffLookId: 'none', lookStrength: 8, lookDensityPercent: 45, lookCellMm: 8,
 };
 
 /** Form schema, grouped by fieldset. Fields without `engines` are shared by every engine.
@@ -88,8 +95,22 @@ const SETTINGS_SCHEMA = [
   { group: 'Blocks', engines: ONLY_BLOCKS, key: 'blockDepthMm', slider: [2, 30], label: 'Block depth (toward the lamp)', unit: 'mm', min: 1, max: 50, step: 0.5 },
   { group: 'Blocks', engines: ONLY_BLOCKS, key: 'minBlockHeightMm', slider: [0.4, 30], label: 'Shortest block', unit: 'mm', min: 0.4, max: 50, step: 0.1 },
   { group: 'Blocks', engines: ONLY_BLOCKS, key: 'maxBlockHeightMm', essential: true, slider: [10, 300], label: 'Tallest block', hint: 'kept below the LED', unit: 'mm', min: 2, max: 900, step: 1 },
-  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'lampKeepOutRadiusMm', slider: [0, 100], label: 'Keep clear around the lamp', unit: 'mm', min: 0, max: 300, step: 1 },
+  { group: 'Blocks', engines: BLOCKS_AND_TERRAIN, key: 'lampKeepOutRadiusMm', slider: [0, 100], label: 'Keep clear around the lamp', unit: 'mm', min: 0, max: 300, step: 1 },
   { group: 'Blocks', engines: ONLY_BLOCKS, key: 'minShadowLengthMm', slider: [1, 20], label: 'Ignore shadow bits shorter than', unit: 'mm', min: 0.5, max: 50, step: 0.5 },
+  { group: 'Hidden shape', engines: ONLY_BLOCKS, key: 'lampOffLookId', essential: true, panel: true, type: 'select', label: 'Look with the lamp off', hint: 'scattered placement only; pick a hidden pair below or load your own look picture',
+    options: [['none', 'Off: just the shadow'], ['top-view-dots', 'Top view: the blocks draw a second picture']] },
+  { group: 'Hidden shape', engines: ONLY_BLOCKS, key: 'lookStrength', essential: true, impactNotMeasured: true, slider: [0, 10], label: 'How much the look matters', hint: 'higher draws the hidden picture better but may cost shadow match', min: 0, max: 30, step: 0.5 },
+  { group: 'Hidden shape', engines: ONLY_BLOCKS, key: 'lookDensityPercent', impactNotMeasured: true, slider: [10, 60], label: 'How full the hidden picture is', hint: 'share of its solid parts covered by blocks; more blocks, bolder picture', unit: '%', min: 5, max: 80, step: 1 },
+  { group: 'Hidden shape', engines: ONLY_BLOCKS, key: 'lookCellMm', impactNotMeasured: true, slider: [4, 20], label: 'Hidden picture detail size', hint: 'smaller keeps finer detail but needs more blocks', unit: 'mm', min: 2, max: 40, step: 0.5 },
+  { group: 'Terrain', engines: ONLY_TERRAIN, key: 'terrainMaxReliefMm', essential: true, slider: [10, 150], label: 'Tallest ridge above the floor', hint: 'taller ridges throw longer shadows, so fewer ridges in a row; kept below the LED', unit: 'mm', min: 5, max: 400, step: 1 },
+  { group: 'Terrain', engines: ONLY_TERRAIN, key: 'terrainCellMm', essential: true, slider: [0.8, 4], label: 'Surface detail (grid cell)', hint: 'smaller is sharper but a bigger file and slower', unit: 'mm', min: 0.4, max: 8, step: 0.1 },
+  { group: 'Terrain', engines: ONLY_TERRAIN, key: 'terrainFloorStyle', essential: true, panel: true, type: 'select', label: 'Floor style', options: [['flat', 'Flat floor'], ['rolling-hills', 'Rolling hills']] },
+  { group: 'Terrain', engines: ONLY_TERRAIN, key: 'terrainHillHeightMm', slider: [0, 25], label: 'Hill height', hint: 'rolling hills only; hills keep away from the shadows', unit: 'mm', min: 0, max: 60, step: 0.5 },
+  { group: 'Terrain', engines: ONLY_TERRAIN, key: 'terrainHillSizeMm', slider: [20, 150], label: 'Hill size', hint: 'rolling hills only: distance from hill to hill', unit: 'mm', min: 10, max: 400, step: 5 },
+  { group: 'Terrain', engines: ONLY_TERRAIN, key: 'terrainClearanceMm', impactNotMeasured: true, slider: [0.2, 2], label: 'Shadow safety margin', hint: 'how far under the light ray the shaded slopes sit', unit: 'mm', min: 0.1, max: 3, step: 0.1 },
+  { group: 'Terrain', engines: ONLY_TERRAIN, key: 'terrainShadowTiltPercent', impactNotMeasured: true, slider: [0, 15], label: 'Shaded slope extra steepness', hint: 'how much steeper the shaded slopes fall than the light ray; keeps them dark', unit: '%', min: 0, max: 40, step: 0.5 },
+  { group: 'Terrain', engines: ONLY_TERRAIN, key: 'terrainCrestLeadMm', impactNotMeasured: true, slider: [0, 4], label: 'Ridge edge placement', hint: 'moves each ridge front this far toward the lamp so its lit line falls outside the shadow', unit: 'mm', min: 0, max: 10, step: 0.25 },
+  { group: 'Printing', engines: ONLY_TERRAIN, key: 'terrainBaseThicknessMm', slider: [1, 10], label: 'Solid base under the floor', unit: 'mm', min: 0.6, max: 30, step: 0.2 },
   { group: 'Printing', engines: ONLY_BLOCKS, key: 'includeGroundPlate', type: 'check', label: 'Ground plate under the blocks (one printed piece)' },
   { group: 'Printing', engines: ONLY_BLOCKS, key: 'groundPlateThicknessMm', slider: [0.6, 6], label: 'Ground plate thickness', unit: 'mm', min: 0.6, max: 10, step: 0.2 },
 ];

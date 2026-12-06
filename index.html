@@ -54,6 +54,14 @@ header p{margin:8px 0 0;color:var(--muted);max-width:70ch}
 #savedSetups li span{flex:1;font-size:14px;overflow-wrap:anywhere}
 #savedSetups li small{display:block;color:var(--muted);font-size:13px}
 #savedSetups li.empty{color:var(--muted);font-size:14px}
+.builder{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.builder summary{font:600 15px Archivo,Inter,sans-serif;cursor:pointer;min-height:32px}
+.builder-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin:10px 0}
+.builder label{display:grid;gap:4px;font-size:14px}
+.builder input[type=text]{width:100%;font:16px Inter,sans-serif;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+.builder input[type=range]{width:100%;min-height:36px;accent-color:var(--accent)}
+.builder-previews{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.builder-previews canvas{width:min(260px,46%);height:auto;border-radius:6px;border:1px solid var(--line);background:#fff}
 .learning-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
 .learning summary{font:600 15px Archivo,Inter,sans-serif;cursor:pointer;min-height:32px}
 .check-list{max-height:260px;overflow-y:auto;padding-right:4px}
@@ -188,6 +196,20 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
 .limits li{margin:6px 0}
 code{font-size:14px;overflow-wrap:anywhere}
 @media(max-width:900px){.main,.below{grid-template-columns:minmax(0,1fr)}}
+/* WIDE LANDSCAPE SCREENS: the pinned preview sits beside the settings (two columns) so the space is used well.
+   Narrow or portrait devices keep the stacked layout above. Every later section (suggested versions, learning, results) flows
+   in the right column too, and the preview column spans all of them, so nothing ever slides under the pinned preview. */
+@media(min-width:1100px) and (min-aspect-ratio:1/1){
+  main.wrap{max-width:min(1800px,96vw);display:grid;grid-template-columns:minmax(0,1.25fr) minmax(380px,1fr);column-gap:24px;row-gap:0;align-items:start}
+  main.wrap>*{grid-column:2}
+  main.wrap>#dockSentinel{grid-column:1/-1;grid-row:1}
+  main.wrap>.preview-dock{grid-column:1;grid-row:2/span 40;margin-bottom:0;align-self:start}
+  main.wrap>.main{grid-template-columns:minmax(0,1fr)}
+  .learning-grid,.below{grid-template-columns:minmax(0,1fr)}
+  .preview-dock canvas,.preview-dock.is-stuck canvas{max-height:calc(100vh - 230px);min-height:260px}
+  .preview-dock.is-stuck .legend{display:flex}
+  .preview-dock.is-stuck .tabs button{min-height:40px;padding:8px 14px}
+}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -207,6 +229,7 @@ code{font-size:14px;overflow-wrap:anywhere}
           <button type="button" data-view="shadow" aria-pressed="false">Simulated shadow</button>
           <button type="button" data-view="diff" aria-pressed="false">Differences</button>
           <button type="button" data-view="daylight" aria-pressed="false">Lamp off</button>
+          <button type="button" data-view="look" aria-pressed="false" id="lookViewButton" hidden>Hidden look</button>
           <span class="dock-match" id="dockMatch" aria-live="polite"></span>
         </div>
         <div class="canvas-frame" id="canvasFrame"><canvas id="wallCanvas" width="800" height="600" tabindex="0" aria-label="Wall. Click to place the LED; arrow keys nudge it."></canvas></div>
@@ -261,6 +284,40 @@ code{font-size:14px;overflow-wrap:anywhere}
       <p class="note" id="downloadNote"></p>
     </aside>
   </div>
+
+  <section class="card" style="margin-top:20px" aria-label="Hidden shapes" id="hiddenShapes">
+    <h2>Hidden shapes: two pictures in one object</h2>
+    <p class="note" style="margin:0 0 12px">With the lamp off the blocks look like one picture. Switch the lamp on and their shadow is a different one. Pick a pair, wait a few seconds while it learns, then flip between "Simulated shadow" (lamp on) and "Lamp off" above. "Shadow" is how well the shadow matches, "Look" is how well the blocks draw the hidden picture. The hidden picture can only appear inside the dark part of the shadow.</p>
+    <div class="presets" id="hiddenPairGallery"></div>
+    <div class="btns" style="margin-top:12px;align-items:center"><label class="btn file">Use my own picture as the hidden look<input type="file" id="lookFileInput" accept="image/*,.svg"></label><button type="button" class="btn" id="clearLookButton">Remove the hidden look</button><span class="note" id="lookNote" style="margin:0"></span></div>
+    <details class="builder" id="promptBuilder" open>
+      <summary>Describe both pictures and let Claude draw them</summary>
+      <p class="note" style="margin:6px 0 0">Type what the blocks should look like with the lamp off and what the shadow should show. Claude draws two bold silhouettes; the hidden one is trimmed to fit inside the shadow. Simple shapes work best (an animal, a heart, a moon, a tree); detailed faces do not.</p>
+      <div class="builder-grid">
+        <label>Lamp off: what do the blocks look like?<input type="text" id="promptLook" maxlength="300" placeholder="a cat sitting"></label>
+        <label>Lamp on: what does the shadow show?<input type="text" id="promptShadow" maxlength="300" placeholder="a big full moon"></label>
+      </div>
+      <div class="btns" style="align-items:center"><button type="button" class="btn primary" id="promptMakeButton" disabled>Draw both with Claude</button><span class="note" id="promptNote" style="margin:0" role="status">Checking whether Claude is available…</span></div>
+      <div class="builder-previews"><canvas id="promptLookPreview" width="300" height="200" aria-label="Hidden picture drawn by Claude" hidden></canvas><canvas id="promptShadowPreview" width="300" height="200" aria-label="Shadow picture drawn by Claude" hidden></canvas></div>
+    </details>
+
+    <details class="builder" id="nameFaceBuilder" open>
+      <summary>Hide a name inside a face</summary>
+      <p class="note" style="margin:6px 0 0">The blocks spell a name with the lamp off; the shadow is a face in profile. Use the example profile, or upload a photo of a face in profile on a plain background (it stays in your browser) and adjust the tolerance until the black shape is clean.</p>
+      <div class="builder-grid">
+        <label>Name<input type="text" id="nameFaceName" maxlength="24" value="ALEX" autocomplete="off"></label>
+        <label>Background tolerance<input type="range" id="nameFaceTolerance" min="10" max="200" step="5" value="60" disabled></label>
+      </div>
+      <div class="btns" style="align-items:center">
+        <label class="btn file">Upload a profile photo<input type="file" id="nameFacePhoto" accept="image/*"></label>
+        <button type="button" class="btn" id="nameFaceExample">Use the example profile</button>
+        <label class="check" style="margin:0"><input type="checkbox" id="nameFaceMirror">Face the other way</label>
+        <button type="button" class="btn primary" id="nameFaceMake">Make it</button>
+      </div>
+      <p class="note" id="nameFaceNote" role="status" style="margin:8px 0 0"></p>
+      <div class="builder-previews"><canvas id="nameFacePreview" width="300" height="200" aria-label="Preview: the name inside the face silhouette"></canvas></div>
+    </details>
+  </section>
 
   <section class="card" style="margin-top:20px" aria-label="Suggested versions">
     <h2>Suggested versions</h2>
@@ -356,14 +413,21 @@ code{font-size:14px;overflow-wrap:anywhere}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="js/shared.js"></script>
 <script src="js/engines/cylinder-stencil.js"></script>
+<script src="js/lamp-off-looks.js"></script>
 <script src="js/engines/standing-blocks.js"></script>
 <script src="js/engines/scattered-placement.js"></script>
+<script src="js/engines/terrain-board.js"></script>
 <script src="js/picture-cleanup.js"></script>
 <script src="js/test-pictures.js"></script>
 <script src="js/presets.js"></script>
+<script src="js/hidden-pairs.js"></script>
+<script src="js/name-in-silhouette.js"></script>
+<script src="js/custom-pairs.js"></script>
+<script src="js/prompt-pictures.js"></script>
 <script src="js/app.js"></script>
 <script src="js/preview-tools.js"></script>
 <script src="js/picture-editor.js"></script>
+<script src="js/hidden-shape-ui.js"></script>
 <script src="js/learning-strategies.js"></script>
 <script src="js/learning.js"></script>
 <script src="js/ux-layout.js"></script>

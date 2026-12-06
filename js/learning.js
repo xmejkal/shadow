@@ -22,7 +22,7 @@ const learningElements = {};
 
 /** Settings the search may change for an engine: numeric sliders and panel dropdowns that don't change the picture itself. */
 function tunableFieldsFor(engineId) {
-  return SETTINGS_SCHEMA.filter((field) => isFieldForEngine(field, engineId) && !field.affectsPicture &&
+  return SETTINGS_SCHEMA.filter((field) => isFieldForEngine(field, engineId) && !field.affectsPicture && field.group !== 'Hidden shape' &&
     ((field.slider && field.type !== 'check' && field.type !== 'select') || (field.type === 'select' && field.panel)));
 }
 
