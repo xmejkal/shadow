@@ -1,0 +1,79 @@
+# Shadow art maker
+
+Turn a black-and-white picture into printable shapes that cast that picture as a shadow around a small lamp.
+
+Load a picture (PNG, JPG or SVG), click where the light sits, and the tool works out the geometry. It shows:
+
+- a simulated shadow,
+- a view of where the shadow differs from your picture,
+- a 3D preview.
+
+You download the STL, plus any engine-specific files, as a zip.
+
+Everything runs in the browser. There is no build step and no server code.
+
+## Run it
+
+- Open `index.html` in a browser, **or**
+- serve the folder, e.g. `python3 -m http.server` and open <http://localhost:8000>.
+
+Three.js (r128) and JSZip load from public CDNs.
+
+## Engines (strategy pattern)
+
+The geometry comes from a swappable **engine**. Each engine lives in its own file in `js/engines/` and is registered in `SHADE_ENGINES` at the top of `js/app.js`.
+
+| Engine | File | Idea |
+| --- | --- | --- |
+| Cylinder stencil | `js/engines/cylinder-stencil.js` | A tube stands on the wall around the LED. Its cut-outs are traced straight from the LED, and the cut-out walls follow the light rays. Finds floating islands, adds support ribs and an LED bridge. |
+| Standing blocks | `js/engines/standing-blocks.js` | Rectangular blocks stand on the ground around a lamp hanging above, each turned to face it. A block's shadow starts at its foot, and its height sets how far it reaches: `height = ledHeight * (1 - backRadius / shadowEnd)`. Also exports a CSV cut list and a 1:1 SVG placement template. |
+
+### Engine interface
+
+An engine is a plain object:
+
+```js
+{
+  id, label, description,
+  plan(settings, target, ledPosition)   // -> design (throw Error with a friendly message on bad input)
+  shadowCoverageAt(design, groundX, groundY, ledOffsetX, ledOffsetY) // -> 0..1 for one LED sample point
+  buildTriangles(design)                 // -> Float32Array, 9 floats per triangle, mm, z = height above the surface
+  drawMap(design, canvas)                // engine-specific flat view (stencil / top view)
+  drawWallOverlay(design, context, markerScale, view)
+  summarize(design)                      // -> [{ label, value, isWarning }]
+  extraFiles(design)                     // -> [{ name, content }] added to the download zip
+  mapInfo: { title, caption, legendHtml }, viewNote, targetLegendHtml, limitsHtml, meshColor
+}
+```
+
+The `design` an engine returns must include `engine`, `settings`, `ledPosition`, `pixelsPerMm`, `viewRadiusMm` and `totalHeightMm`. It can also include `groundPlaneZ`.
+
+The shadow simulation in `app.js` doesn't depend on the engine. It shoots rays from several points spread over the LED's emitter to every surface pixel and asks the engine whether each ray is blocked, so a soft LED gives a soft shadow.
+
+Settings live in `SETTINGS_SCHEMA` in `js/shared.js`. A field with `engines: [...]` only shows for those engines.
+
+### Ideas for next engines
+
+- Dome shade (sphere around the LED instead of a tube)
+- Free-form blocks: an optimiser (or AI) that picks positions, turns and heights freely
+- Script exporters: emit an OpenSCAD or build123d script instead of building the mesh in the browser
+- Kinetic: servo-driven sliders (ESP32), with the engine giving slider positions per frame
+
+## Files
+
+```
+index.html                    markup and styles
+js/shared.js                  shared constants, settings schema, TriangleBuffer and geometry helpers
+js/engines/*.js               one file per engine
+js/app.js                     UI, simulation, 3D view (three.js), STL and zip export
+tests/smoke-test.js           headless check: loads the page, runs both engines, checks the output
+```
+
+## Test
+
+```
+npm install --no-save playwright
+node tests/smoke-test.js
+```
+
+The test opens the page with Chromium, runs both engines on the built-in samples, and fails on any page error or empty mesh.

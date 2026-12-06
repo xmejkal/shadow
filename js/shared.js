@@ -1,0 +1,182 @@
+/* Shadow art: shared constants, settings schema and geometry helpers.
+ * Plain browser script (no build step); loaded before the engines and app.js. */
+'use strict';
+
+/* ------------------------------------------------------------------ *
+ * Shared constants (engine-specific ones live in their engine file)
+ * ------------------------------------------------------------------ */
+const SETTINGS_STORAGE_KEY = 'shadow-art:v2';
+const MAX_IMAGE_SIDE_PX = 1000;
+const SIMULATION_LONG_SIDE_PX = 640;
+const LED_SAMPLE_COUNT = 8;
+const GOLDEN_ANGLE_RAD = 2.399963229728653;
+const REGENERATE_DEBOUNCE_MS = 350;
+const LED_NUDGE_SMALL_PX = 2;
+const LED_NUDGE_LARGE_PX = 20;
+const WALL_LIT_RGB = [243, 231, 210];
+const WALL_SHADOW_RGB = [38, 36, 40];
+const MISSING_SHADOW_RGB = [224, 71, 58];
+const EXTRA_SHADOW_RGB = [54, 120, 214];
+
+const CYLINDER_ENGINE_ID = 'cylinder-stencil';
+const BLOCKS_ENGINE_ID = 'standing-blocks';
+const ONLY_CYLINDER = [CYLINDER_ENGINE_ID];
+const ONLY_BLOCKS = [BLOCKS_ENGINE_ID];
+
+const DEFAULT_SETTINGS = {
+  engineId: BLOCKS_ENGINE_ID,
+  wallImageWidthMm: 400, darknessThreshold: 0.5, invertImage: false,
+  ledDistanceMm: 120, ledEmitterSizeMm: 1.5, realisticFalloff: false,
+  // Cylinder stencil
+  tubeRadiusMm: 35, wallThicknessMm: 1.2, cellSizeMm: 0.6,
+  baseHeightMm: 5, rimHeightMm: 2,
+  islandMode: 'show', skinThicknessMm: 0.4, supportRibCount: 3, supportRibWidthMm: 1.2,
+  includeLedBridge: true, ledBodyHeightMm: 2,
+  // Standing blocks
+  blockSectorCount: 120, blockDepthMm: 6, minBlockHeightMm: 1.5, maxBlockHeightMm: 90,
+  lampKeepOutRadiusMm: 20, minShadowLengthMm: 3,
+  includeGroundPlate: true, groundPlateThicknessMm: 2,
+};
+
+/** Form schema, grouped by fieldset. Fields without `engines` are shared by every engine. */
+const SETTINGS_SCHEMA = [
+  { group: 'Engine', key: 'engineId', type: 'engine' },
+  { group: 'Picture', key: 'wallImageWidthMm', label: 'Picture width on the surface', unit: 'mm', min: 50, max: 3000, step: 10 },
+  { group: 'Picture', key: 'darknessThreshold', label: 'Dark threshold', hint: '0 to 1; darker than this becomes shadow', min: 0.05, max: 0.95, step: 0.05 },
+  { group: 'Picture', key: 'invertImage', type: 'check', label: 'Invert (light parts become shadow)' },
+  { group: 'Lamp', key: 'ledDistanceMm', label: 'LED height above the surface', hint: 'the wall or the ground the shadow falls on', unit: 'mm', min: 10, max: 1000, step: 5 },
+  { group: 'Lamp', key: 'ledEmitterSizeMm', label: 'LED emitter size', hint: 'bigger means softer edges', unit: 'mm', min: 0, max: 20, step: 0.1 },
+  { group: 'Lamp', key: 'realisticFalloff', type: 'check', label: 'Realistic brightness (dimmer far from the lamp)' },
+
+  { group: 'Shade', engines: ONLY_CYLINDER, key: 'tubeRadiusMm', label: 'Tube inner radius', unit: 'mm', min: 5, max: 300, step: 1 },
+  { group: 'Shade', engines: ONLY_CYLINDER, key: 'wallThicknessMm', label: 'Wall thickness', unit: 'mm', min: 0.4, max: 6, step: 0.1 },
+  { group: 'Shade', engines: ONLY_CYLINDER, key: 'cellSizeMm', label: 'Cut-out resolution', hint: 'about your nozzle width', unit: 'mm', min: 0.2, max: 5, step: 0.05 },
+  { group: 'Shade', engines: ONLY_CYLINDER, key: 'baseHeightMm', label: 'Base ring height', unit: 'mm', min: 0, max: 50, step: 0.5 },
+  { group: 'Shade', engines: ONLY_CYLINDER, key: 'rimHeightMm', label: 'Top rim height', unit: 'mm', min: 0.4, max: 20, step: 0.2 },
+  { group: 'Printing', engines: ONLY_CYLINDER, key: 'islandMode', type: 'select', label: 'Floating islands', options: [['show', 'Show them in red'], ['remove', 'Remove them'], ['skin', 'Add thin backing skin (print in clear)']] },
+  { group: 'Printing', engines: ONLY_CYLINDER, key: 'skinThicknessMm', label: 'Backing skin thickness', unit: 'mm', min: 0.2, max: 2, step: 0.1 },
+  { group: 'Printing', engines: ONLY_CYLINDER, key: 'supportRibCount', label: 'Support ribs if the rim floats', hint: 'only added when needed', min: 1, max: 12, step: 1 },
+  { group: 'Printing', engines: ONLY_CYLINDER, key: 'supportRibWidthMm', label: 'Support rib width', unit: 'mm', min: 0.4, max: 5, step: 0.1 },
+  { group: 'Printing', engines: ONLY_CYLINDER, key: 'includeLedBridge', type: 'check', label: 'Add LED bridge (holds LED facing the wall)' },
+  { group: 'Printing', engines: ONLY_CYLINDER, key: 'ledBodyHeightMm', label: 'LED + board height', unit: 'mm', min: 0.5, max: 20, step: 0.5 },
+
+  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'blockSectorCount', label: 'Blocks around the circle', hint: 'more means finer detail, thinner blocks', min: 12, max: 720, step: 1 },
+  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'blockDepthMm', label: 'Block depth (toward the lamp)', unit: 'mm', min: 1, max: 50, step: 0.5 },
+  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'minBlockHeightMm', label: 'Shortest block', unit: 'mm', min: 0.4, max: 50, step: 0.1 },
+  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'maxBlockHeightMm', label: 'Tallest block', hint: 'kept below the LED', unit: 'mm', min: 2, max: 900, step: 1 },
+  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'lampKeepOutRadiusMm', label: 'Keep clear around the lamp', unit: 'mm', min: 0, max: 300, step: 1 },
+  { group: 'Blocks', engines: ONLY_BLOCKS, key: 'minShadowLengthMm', label: 'Ignore shadow bits shorter than', unit: 'mm', min: 0.5, max: 50, step: 0.5 },
+  { group: 'Printing', engines: ONLY_BLOCKS, key: 'includeGroundPlate', type: 'check', label: 'Ground plate under the blocks (one printed piece)' },
+  { group: 'Printing', engines: ONLY_BLOCKS, key: 'groundPlateThicknessMm', label: 'Ground plate thickness', unit: 'mm', min: 0.6, max: 10, step: 0.2 },
+];
+
+/* ------------------------------------------------------------------ *
+ * Small geometry helpers
+ * ------------------------------------------------------------------ */
+
+/** Growable flat list of triangles (9 floats each), avoids huge JS arrays. */
+class TriangleBuffer {
+  constructor(initialTriangles = 65536) { this.data = new Float32Array(initialTriangles * 9); this.triangleCount = 0; }
+  ensureCapacity(extraTriangles) {
+    const needed = (this.triangleCount + extraTriangles) * 9;
+    if (needed <= this.data.length) return;
+    let newLength = this.data.length * 2;
+    while (newLength < needed) newLength *= 2;
+    const grown = new Float32Array(newLength);
+    grown.set(this.data);
+    this.data = grown;
+  }
+  pushTriangle(a, b, c) {
+    this.ensureCapacity(1);
+    const offset = this.triangleCount * 9;
+    this.data.set(a, offset); this.data.set(b, offset + 3); this.data.set(c, offset + 6);
+    this.triangleCount++;
+  }
+  /** Adds quad a-b-c-d, wound so its normal points away from insidePoint. */
+  pushQuadFacingAwayFrom(a, b, c, d, insidePoint) {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const cx = (a[0] + b[0] + c[0] + d[0]) / 4 - insidePoint[0];
+    const cy = (a[1] + b[1] + c[1] + d[1]) / 4 - insidePoint[1];
+    const cz = (a[2] + b[2] + c[2] + d[2]) / 4 - insidePoint[2];
+    if (nx * cx + ny * cy + nz * cz >= 0) { this.pushTriangle(a, b, c); this.pushTriangle(a, c, d); }
+    else { this.pushTriangle(a, c, b); this.pushTriangle(a, d, c); }
+  }
+  /** Axis-aligned closed box. */
+  pushBox(minX, minY, minZ, maxX, maxY, maxZ) {
+    const corner = (i) => [i & 1 ? maxX : minX, i & 2 ? maxY : minY, i & 4 ? maxZ : minZ];
+    const center = [(minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2];
+    const faces = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]];
+    for (const face of faces) this.pushQuadFacingAwayFrom(...face.map(corner), center);
+  }
+  /**
+   * Box standing upright, rotated about the vertical axis.
+   * `radialAngle` points the box's depth axis; width runs across it.
+   */
+  pushRotatedBox(centerX, centerY, radialAngle, depth, width, bottomZ, topZ) {
+    const cosine = Math.cos(radialAngle), sine = Math.sin(radialAngle);
+    const footprint = [[-depth / 2, -width / 2], [depth / 2, -width / 2], [depth / 2, width / 2], [-depth / 2, width / 2]]
+      .map(([along, across]) => [centerX + along * cosine - across * sine, centerY + along * sine + across * cosine]);
+    this.pushPrism(footprint, bottomZ, topZ);
+  }
+  /** Closed vertical prism over a convex footprint polygon [[x, y], ...]. */
+  pushPrism(footprint, bottomZ, topZ) {
+    const center = [footprint.reduce((sum, p) => sum + p[0], 0) / footprint.length, footprint.reduce((sum, p) => sum + p[1], 0) / footprint.length, (bottomZ + topZ) / 2];
+    const bottomCenter = [center[0], center[1], bottomZ], topCenter = [center[0], center[1], topZ];
+    for (let index = 0; index < footprint.length; index++) {
+      const [ax, ay] = footprint[index], [bx, by] = footprint[(index + 1) % footprint.length];
+      this.pushQuadFacingAwayFrom([ax, ay, bottomZ], [bx, by, bottomZ], [bx, by, topZ], [ax, ay, topZ], center);
+      this.pushTriangleFacingAwayFrom([ax, ay, topZ], [bx, by, topZ], topCenter, center);
+      this.pushTriangleFacingAwayFrom([ax, ay, bottomZ], [bx, by, bottomZ], bottomCenter, center);
+    }
+  }
+  pushTriangleFacingAwayFrom(a, b, c, insidePoint) {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const dx = (a[0] + b[0] + c[0]) / 3 - insidePoint[0], dy = (a[1] + b[1] + c[1]) / 3 - insidePoint[1], dz = (a[2] + b[2] + c[2]) / 3 - insidePoint[2];
+    if (nx * dx + ny * dy + nz * dz >= 0) this.pushTriangle(a, b, c); else this.pushTriangle(a, c, b);
+  }
+  toFloat32Array() { return this.data.slice(0, this.triangleCount * 9); }
+}
+
+/** Evenly spread points on a disc (Vogel spiral), used to model a non-point LED. */
+function makeLedSampleOffsets(emitterSizeMm) {
+  if (!(emitterSizeMm > 0)) return [[0, 0]];
+  const radius = emitterSizeMm / 2;
+  return Array.from({ length: LED_SAMPLE_COUNT }, (_, index) => {
+    const distance = Math.sqrt((index + 0.5) / LED_SAMPLE_COUNT) * radius;
+    const angle = index * GOLDEN_ANGLE_RAD;
+    return [distance * Math.cos(angle), distance * Math.sin(angle)];
+  });
+}
+
+/** True when the target picture is dark (should be shadow) at image pixel (x, y). Outside the picture = lit. */
+function isTargetDarkAt(target, xPx, yPx) {
+  const column = Math.floor(xPx), row = Math.floor(yPx);
+  if (column < 0 || row < 0 || column >= target.widthPx || row >= target.heightPx) return false;
+  return target.darkMask[row * target.widthPx + column] === 1;
+}
+
+/* ------------------------------------------------------------------ *
+ * Shade engines (strategy pattern)
+ *
+ * An engine turns (settings, target picture, LED position) into a
+ * printable shade. Each engine object provides:
+ *   id, label, description
+ *   plan(settings, target, ledPosition)            -> design (throws Error with a friendly message)
+ *   shadowCoverageAt(design, wallX, wallY, ledOffX, ledOffY) -> 0..1 for one LED sample,
+ *        wall coordinates in mm relative to the point under the LED (x right, y up)
+ *   buildTriangles(design)                          -> Float32Array, 9 floats per triangle, mm,
+ *        z = distance from wall (the wall side prints on the bed)
+ *   drawMap(design, canvas)                         -> flat map (stencil / top view)
+ *   drawWallOverlay(design, context, markerScale, view) -> extra marks on the wall view
+ *   summarize(design)                               -> [{label, value, isWarning}]
+ *   extraFiles(design)                              -> [{name, content}] added to the download zip
+ *   mapInfo {title, caption, legendHtml}, viewNote, targetLegendHtml, meshColor
+ * The design must carry viewRadiusMm and totalHeightMm for the 3D view.
+ * Register new engines in SHADE_ENGINES (e.g. a dome shade, or one that
+ * exports an OpenSCAD / build123d script instead of building the mesh here).
+ * ------------------------------------------------------------------ */
+

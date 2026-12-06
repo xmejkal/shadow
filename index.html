@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shadow art maker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm workshop tool, precise and quiet; the lamp light is the only warmth.
+   IDEA: a plaster wall in a dark room, lit by one small LED — the wall IS the canvas you click on.
+   PICTURE: the wall preview (target / simulated shadow / differences), big, top left.
+   COLOUR and TYPE: night-room charcoal + warm plaster + one lamp-amber accent; Archivo titles, Inter body.
+   LAYOUT: wall left, controls right; 3D model and engine map below; honest limits at the end. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#f4f2ee,#15171b);--panel:light-dark(#ffffff,#1e2126);--ink:light-dark(#1b1c1f,#ece9e3);
+  --muted:light-dark(#5d5f66,#a3a5ab);--line:light-dark(#dedad2,#30343b);--accent:light-dark(#b86a00,#ffb54a);
+  --accent-ink:light-dark(#ffffff,#1b1300);--plaster:#f3e7d2;--warn:light-dark(#b3261e,#ff8a80);--ok:light-dark(#2b6a3f,#8fd3a2)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Archivo,Inter,sans-serif;line-height:1.05;text-wrap:balance;margin:0}
+h1{font-size:clamp(30px,4vw,44px);font-weight:700}
+h2{font-size:20px;font-weight:600;margin-bottom:10px}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+header.band{padding-bottom:8px}
+header p{margin:8px 0 0;color:var(--muted);max-width:70ch}
+.wrap{max-width:1300px;margin:0 auto}
+.main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:20px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.wall{background:#24262b;border-radius:14px;padding:12px;position:relative}
+.wall canvas{display:block;width:100%;height:auto;border-radius:6px;cursor:crosshair;background:var(--plaster);touch-action:manipulation}
+.wall canvas:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.tabs button{background:transparent;color:#d9d6cf;border:1px solid #474a52;border-radius:999px;padding:8px 14px;font:500 14px Inter,sans-serif;min-height:40px;cursor:pointer}
+.tabs button[aria-pressed=true]{background:#ffb54a;color:#1b1300;border-color:#ffb54a}
+.hint{color:#bdbab3;font-size:14px;margin:10px 2px 0}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:#bdbab3;margin:6px 2px 0}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.controls{display:grid;gap:14px}
+fieldset{border:0;border-top:1px solid var(--line);margin:0;padding:12px 0 0}
+fieldset:first-of-type{border-top:0;padding-top:0}
+legend{font:600 15px Archivo,Inter,sans-serif;padding:0;margin-bottom:6px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:8px;align-items:center;margin:6px 0}
+.row label{font-size:14px;color:var(--ink)}
+.row label small{display:block;color:var(--muted);font-size:13px;line-height:1.3}
+input[type=number],select{width:100%;font:16px Inter,sans-serif;padding:8px 8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:40px}
+select{grid-column:1/-1}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.check{display:flex;gap:10px;align-items:center;font-size:14px;margin:8px 0;min-height:32px}
+.check input{width:20px;height:20px;accent-color:var(--accent)}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btn{font:600 15px Inter,sans-serif;border-radius:10px;padding:10px 16px;min-height:44px;cursor:pointer;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.file{position:relative;overflow:hidden}
+.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.status{font-size:14px;color:var(--muted);min-height:1.5em;margin:0}
+.status.error{color:var(--warn)}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:0}
+.stats div{border-top:1px solid var(--line);padding-top:6px}
+.stats dt{font-size:13px;color:var(--muted)}
+.stats dd{margin:0;font:600 17px Archivo,Inter,sans-serif;white-space:nowrap}
+.stats dd.bad{color:var(--warn)}
+.below{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;margin-top:20px}
+.fig{position:relative;min-height:340px;border-radius:10px;overflow:hidden;background:light-dark(#e9e5dd,#111317)}
+.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+#unrolled{image-rendering:pixelated;object-fit:fill}
+.note{font-size:14px;color:var(--muted);margin:8px 0 0}
+.limits{max-width:80ch}
+.limits li{margin:6px 0}
+code{font-size:14px;overflow-wrap:anywhere}
+@media(min-width:901px){.main>section{position:sticky;top:12px}}
+@media(max-width:900px){.main,.below{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band wrap">
+  <h1>Shadow art maker</h1>
+  <p>Load a black-and-white picture, click where the light sits, and get printable shapes that throw that picture onto the wall or the ground around the lamp. Pick an engine: a cut-out tube, or blocks standing around the lamp.</p>
+</header>
+
+<main class="band wrap" style="padding-top:12px">
+  <div class="main">
+    <section aria-label="Wall preview">
+      <div class="wall">
+        <div class="tabs" role="group" aria-label="Wall view">
+          <button type="button" data-view="target" aria-pressed="true">Target picture</button>
+          <button type="button" data-view="shadow" aria-pressed="false">Simulated shadow</button>
+          <button type="button" data-view="diff" aria-pressed="false">Differences</button>
+        </div>
+        <canvas id="wallCanvas" width="800" height="600" tabindex="0" aria-label="Wall. Click to place the LED; arrow keys nudge it."></canvas>
+        <p class="hint" id="wallHint">Click on the picture to place the LED. Arrow keys nudge it (Shift for bigger steps).</p>
+        <div class="legend" id="wallLegend"></div>
+      </div>
+    </section>
+
+    <aside class="card controls" aria-label="Settings">
+      <div class="btns">
+        <label class="btn file">Load picture (PNG, JPG, SVG)<input type="file" id="fileInput" accept="image/*,.svg"></label>
+        <button type="button" class="btn" data-sample="bird">Sample: bird</button>
+        <button type="button" class="btn" data-sample="moon">Sample: moon and stars</button>
+      </div>
+      <form id="settingsForm" onsubmit="return false"></form>
+      <p class="status" id="status" role="status"></p>
+      <div class="btns">
+        <button type="button" class="btn primary" id="downloadButton" hidden>Download STL and files (zip)</button>
+      </div>
+      <p class="note" id="downloadNote"></p>
+    </aside>
+  </div>
+
+  <section class="card" style="margin-top:20px" aria-label="Result summary">
+    <h2>The result</h2>
+    <dl class="stats" id="stats"></dl>
+  </section>
+
+  <div class="below">
+    <section class="card">
+      <h2>3D model</h2>
+      <div class="fig" id="viewerFig"><canvas id="viewerCanvas"></canvas></div>
+      <p class="note" id="viewerNote"></p>
+    </section>
+    <section class="card">
+      <h2 id="mapTitle"></h2>
+      <div class="fig"><canvas id="unrolled"></canvas></div>
+      <div class="legend" style="color:var(--muted)" id="mapLegend"></div>
+      <p class="note" id="mapCaption"></p>
+    </section>
+  </div>
+
+  <section class="card limits" style="margin-top:20px">
+    <h2>What to expect</h2>
+    <ul id="limits"></ul>
+  </section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="js/shared.js"></script>
+<script src="js/engines/cylinder-stencil.js"></script>
+<script src="js/engines/standing-blocks.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
