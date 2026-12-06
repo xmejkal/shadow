@@ -183,7 +183,7 @@
   /* ---------- Start ---------- */
   function start() {
     if (typeof UX === 'undefined' || typeof BuildSetup === 'undefined' || typeof EffectDials === 'undefined') return;
-    body = UX.panel('makeabilityCard', '<span class="ux-step">3</span>The thing you will make', 'The shadow is how you judge it. This is what you build.');
+    body = UX.panel('makeabilityCard', 'The thing you will make', 'The shadow is how you judge it. This is what you build.');
     body.addEventListener('click', (event) => { if (event.target.id === 'makeDownloadButton') download(); });
     wrapExtraFiles();
     UX.onDesign((design, isFullResult) => { if (isFullResult) renderCard(design); else markUpdating(); });

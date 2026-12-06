@@ -337,7 +337,7 @@
   function start() {
     if (typeof standingBlocksEngine === 'undefined' || typeof UX === 'undefined') return;
     installPlanWrapper();
-    body = UX.panel('buildSetupCard', '<span class="ux-step">1</span>How will you make it?', 'This decides which pieces are possible, so everything below stays makeable.');
+    body = UX.panel('buildSetupCard', 'How will you make it?', 'This decides which pieces are possible, so everything below stays makeable.');
     renderCard();
     wireCard();
     UX.onDesign((design, isFullResult) => { if (isFullResult) fitToSizeIfNeeded(design); });

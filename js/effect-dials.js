@@ -484,7 +484,7 @@
 
   function start() {
     if (typeof UX === 'undefined' || typeof BuildSetup === 'undefined' || typeof state === 'undefined') return;
-    body = UX.panel('effectDialsCard', '<span class="ux-step">2</span>Shape the result', 'Pick what matters. Every picture is a live preview of the shadow you would get.');
+    body = UX.panel('effectDialsCard', 'Shape the result', 'Pick what matters. Every picture is a live preview of the shadow you would get.');
     renderSkeleton();
     body.addEventListener('click', (event) => {
       const option = event.target.closest('.dial-option');
