@@ -1,0 +1,105 @@
+/* UX layer for Shadow art maker: effect dials, build setup, makeability card, and accessibility fixes.
+   Loaded before the page's own <style>, so the wide-screen grid rules there still win where they apply. */
+
+/* ---------- Accessibility and phone fixes (from the UX council) ---------- */
+html:root{--accent:light-dark(#a35a00,#ffb54a);--line-strong:light-dark(#757880,#6b7078);--focus-ring:3px solid var(--accent)}
+html{scroll-padding-top:var(--dock-offset,0px)}
+main.wrap{display:flex;flex-direction:column}
+body dl.stats dd{white-space:normal;overflow-wrap:anywhere}                     /* long values pushed the phone page 200 px sideways */
+body input[type=number],body select,body .save-row input{border-color:var(--line-strong)}
+body .tabs button{border-color:#7b7f88}
+body .slider select,body .slider input[type=number]{font-size:16px}                /* 16 px stops iOS Safari zooming the page on focus */
+.btn.file:focus-within,.toolbar-button:focus-within{outline:var(--focus-ring);outline-offset:2px}
+body .slider.light output,.light-output{color:var(--accent)}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+@media(pointer:coarse){
+  .toolbar button,.toolbar-button{min-height:44px;min-width:44px}
+  .tabs button,.mode-switch button{min-height:44px}
+  .slider input,.inline-control input[type=range]{min-height:44px}
+}
+@media(max-width:600px){
+  main.wrap .preview-dock .tabs{flex-wrap:wrap;overflow:visible;gap:6px}
+  main.wrap .preview-dock .tabs button{flex:1 1 auto;padding:6px 10px}
+  main.wrap .preview-dock .tabs [data-view=original],main.wrap .preview-dock .tabs [data-view=daylight]{display:none}
+  main.wrap .preview-dock .tabs.more-open [data-view=original],main.wrap .preview-dock .tabs.more-open [data-view=daylight]{display:inline-flex;align-items:center;justify-content:center}
+  .toolbar{flex-wrap:wrap;overflow:visible}
+  .toolbar span:not(.zoom-level):not(.toolbar-gap){display:inline}
+  .toolbar button,.toolbar-button{min-height:44px}
+}
+.tabs-more{display:none}
+@media(max-width:600px){main.wrap .preview-dock .tabs .tabs-more{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;background:transparent;color:#d9d6cf;border:1px solid #7b7f88;border-radius:999px;font:500 14px Inter,sans-serif}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+/* ---------- Advanced fold: the old controls stay, but out of the way ---------- */
+body:not(.show-advanced) .adv-only{display:none!important}
+.advanced-toggle{display:flex;align-items:center;gap:10px;margin:18px 0 0;width:100%;justify-content:space-between;text-align:left}
+.advanced-toggle small{color:var(--muted);font-weight:400}
+
+/* ---------- The panel that holds build setup, dials and the makeability card ---------- */
+#effectPanel{display:grid;gap:16px;margin-top:4px}
+.ux-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.ux-card h2{font-size:20px;margin:0 0 4px}
+.ux-card .lede{margin:0 0 12px;color:var(--muted);font-size:14px}
+.ux-step{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font:700 13px Inter,sans-serif;margin-right:8px;vertical-align:2px}
+.seg{display:flex;gap:4px;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:3px;width:fit-content;max-width:100%}
+.seg button{border:0;background:transparent;color:var(--ink);font:600 14px Inter,sans-serif;border-radius:999px;min-height:40px;padding:0 16px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-strong);border-radius:999px;padding:0 12px;min-height:36px;font:500 14px Inter,sans-serif;cursor:pointer;background:var(--bg);color:var(--ink)}
+.chip input{width:18px;height:18px;accent-color:var(--accent)}
+.chip:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--bg))}
+.chip:focus-within{outline:var(--focus-ring);outline-offset:2px}
+.field-row{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;margin:10px 0}
+.field-row label{display:grid;gap:3px;font-size:14px}
+.field-row label small{color:var(--muted);font-size:13px}
+.field-row input[type=number]{width:110px}
+.build-note{font-size:14px;color:var(--muted);margin:8px 0 0}
+
+/* Dials */
+.dial{border-top:1px solid var(--line);padding:12px 0 4px}
+.dial:first-of-type{border-top:0;padding-top:4px}
+.dial-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px}
+.dial-head h3{font:600 16px Archivo,Inter,sans-serif;margin:0}
+.dial-head p{margin:0;color:var(--muted);font-size:14px}
+.dial-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;margin:8px 0}
+.dial-option{position:relative;display:grid;gap:3px;align-content:start;text-align:left;padding:6px;border-radius:12px;border:1px solid var(--line-strong);background:var(--bg);color:var(--ink);cursor:pointer;font:14px/1.3 Inter,sans-serif;min-height:44px}
+.dial-option:hover:not([disabled]){border-color:var(--accent)}
+.dial-option[aria-pressed=true]{outline:3px solid var(--accent);outline-offset:-1px}
+.dial-option[disabled]{opacity:.5;cursor:not-allowed}
+.dial-option canvas{width:100%;height:auto;aspect-ratio:3/2;border-radius:6px;background:var(--plaster)}
+.dial-option .option-name{font:600 14px Archivo,Inter,sans-serif}
+.dial-option .option-facts{font-size:13px;color:var(--muted)}
+.dial-option .option-badge{position:absolute;top:10px;left:10px;background:var(--accent);color:var(--accent-ink);font:600 12px Inter,sans-serif;padding:2px 8px;border-radius:999px}
+.dial-option .option-badge.usual{background:var(--ink);color:var(--bg);left:auto;right:10px}
+.dial.is-inactive .dial-options{opacity:.55}
+.suggest-box{border:1px dashed var(--line-strong);border-radius:12px;padding:12px;margin:12px 0 0;display:grid;gap:8px}
+.suggest-box .suggest-line{font-size:14px}
+.learn-line{font-size:13px;color:var(--muted);margin:10px 0 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+/* Makeability card */
+.verdict{display:flex;align-items:center;gap:12px;margin:6px 0 10px}
+.verdict-light{width:14px;height:14px;border-radius:50%;flex:none;background:var(--muted)}
+.verdict-light.good{background:#2b9a57}.verdict-light.fair{background:#d79a00}.verdict-light.poor{background:#d6453a}
+.verdict-text{font:600 18px Archivo,Inter,sans-serif}
+.verdict-sub{color:var(--muted);font-size:14px}
+.make-facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:0 0 12px}
+.make-facts div{border-top:1px solid var(--line);padding-top:6px}
+.make-facts dt{font-size:13px;color:var(--muted)}
+.make-facts dd{margin:0;font:600 17px Archivo,Inter,sans-serif;overflow-wrap:anywhere}
+.make-facts dd .word{display:block;font:500 13px Inter,sans-serif;color:var(--muted)}
+.make-facts dd.bad,.make-facts dd.bad .word{color:var(--warn)}
+.make-warnings{margin:0 0 12px;padding-left:20px;font-size:14px}
+.make-warnings li{margin:3px 0}
+.make-steps{font-size:14px;padding-left:20px;margin:8px 0 12px}
+.make-steps li{margin:4px 0}
+.cut-table{border-collapse:collapse;font-size:14px;width:100%;margin:6px 0 12px}
+.cut-table th,.cut-table td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left}
+.cut-table td:last-child,.cut-table th:last-child{text-align:right}
+
+.field-row label.chip{display:inline-flex}
+.build-details>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:12px;min-height:44px}
+.build-details>summary::-webkit-details-marker{display:none}
+.build-details[open]>summary{margin-bottom:8px}
+.build-summary{font:600 15px Inter,sans-serif;flex:1}
+.build-details[open]>summary .link-button{display:none}
+.dial-option .option-facts{line-height:1.3}
