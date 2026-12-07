@@ -212,8 +212,6 @@
   let fitAttempts = 0;
   /** If the base is wider than the limit, scale the object down and rebuild. Returns true when it started a rebuild. */
   function fitToSizeIfNeeded(design) {
-    // Fit-to-size scales block settings only; other engines have their own size keys.
-    if (state.settings.engineId !== 'standing-blocks') { fitAttempts = 0; return false; }
     if (!setup.maxOverallMm || !setup.autoFit) { fitAttempts = 0; return false; }
     const plate = plateWidthMm(design);
     if (plate <= setup.maxOverallMm * 1.005) { fitAttempts = 0; return false; }
@@ -339,7 +337,7 @@
   function start() {
     if (typeof standingBlocksEngine === 'undefined' || typeof UX === 'undefined') return;
     installPlanWrapper();
-    body = UX.panel('buildSetupCard', '<span class="ux-step">1</span>How will you make it?', 'This decides which pieces are possible, so everything below stays makeable.');
+    body = UX.panel('buildSetupCard', 'How will you make it?', 'This decides which pieces are possible, so everything below stays makeable.');
     renderCard();
     wireCard();
     UX.onDesign((design, isFullResult) => { if (isFullResult) fitToSizeIfNeeded(design); });

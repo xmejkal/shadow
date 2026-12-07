@@ -90,6 +90,32 @@ function onFramingFinished() {
   if (guidedElements.autoClean.checked) cleanPictureNow();
   refreshGuidedPictures();
 }
+/** Cleanup settings that leave a ready-made black-and-white shape exactly as it is. */
+const SILHOUETTE_CLEANUP_SETTINGS = { autoThreshold: false, darknessThreshold: 0.5, invertImage: false, lightingCorrectionPx: 0, pictureBlurPx: 1, growShrinkPx: 0, removeSpecksPx: 0, fillEnclosedAreas: false };
+
+/** Step 3, photos of people and things: opens the picture prep window on the framed photo. */
+function openCutoutWindow() {
+  if (typeof openPicturePrep !== 'function') { setStatus('The cut-out window is not available.', true); return; }
+  if (!state.originalPicture) { setStatus('Load a picture first.', true); return; }
+  openPicturePrep({
+    title: 'Cut out the shape for the shadow', sourceCanvas: renderEditedPicture(state.originalPicture, pictureEditor.edits),
+    note: 'Black becomes shadow. Choose how to find the shape, then add effects.',
+    onUse: useSilhouetteAsPicture,
+  });
+}
+/** Makes a finished black-on-white shape the picture on screen (the wanted shadow). */
+function useSilhouetteAsPicture(canvas, summary) {
+  Object.assign(state.settings, SILHOUETTE_CLEANUP_SETTINGS);
+  saveSettings();
+  state.originalPicture = canvas;      // later crops work on the shape, not on the photo
+  pictureEditor.edits = NO_EDITS();
+  guidedFlow.awaitingFrame = false; guidedFlow.hasCleaned = true;
+  applyPictureEdits();
+  renderSettingsForm(); renderSliders();
+  setView('target');
+  setStatus(`Shadow picture ready: ${summary}. Click on the picture to place the lamp, then find the best settings.`);
+  refreshGuidedPictures();
+}
 function swapBlackAndWhite() {
   state.settings.invertImage = !state.settings.invertImage;
   saveSettings();
@@ -237,7 +263,7 @@ function onResultsClick(event) {
 
 /* ---------- Setup ---------- */
 function initGuidedFlow() {
-  for (const id of ['cameraInput', 'fileInput', 'webcamButton', 'exampleSelect', 'photoCanvas', 'maskCanvas', 'cropButton', 'autoClean', 'cleanButton', 'swapButton', 'cleanInfo',
+  for (const id of ['cameraInput', 'fileInput', 'webcamButton', 'exampleSelect', 'photoCanvas', 'maskCanvas', 'cropButton', 'autoClean', 'cutoutButton', 'cleanButton', 'swapButton', 'cleanInfo',
     'effort', 'learnButton', 'stopButton', 'progressBar', 'progress', 'results', 'resultActions', 'improveButton', 'exportButton', 'webcamDialog', 'webcamVideo', 'webcamCapture', 'webcamCancel']) {
     guidedElements[id] = document.getElementById(`guided-${id}`);
   }
@@ -265,6 +291,7 @@ function initGuidedFlow() {
 
   guidedElements.cropButton.addEventListener('click', openPictureEditor);
   guidedElements.cleanButton.addEventListener('click', () => { cleanPictureNow(); refreshGuidedPictures(); });
+  guidedElements.cutoutButton.addEventListener('click', openCutoutWindow);
   guidedElements.swapButton.addEventListener('click', swapBlackAndWhite);
   // The crop window closing (applied or cancelled) is the moment to clean a freshly loaded photo.
   new MutationObserver(() => { if (document.getElementById('editor-dialog').hidden) onFramingFinished(); })

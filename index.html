@@ -8,6 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/ux.css">
 <link rel="stylesheet" href="css/guided-flow.css">
+<link rel="stylesheet" href="css/picture-prep.css">
 <style>
 /* VOICE: a calm workshop tool, precise and quiet; the lamp light is the only warmth.
    IDEA: a plaster wall in a dark room, lit by one small LED — the wall IS the canvas you click on.
@@ -281,7 +282,8 @@ code{font-size:14px;overflow-wrap:anywhere}
         </div>
         <p class="status" id="guided-cleanInfo" role="status"></p>
         <label class="check"><input type="checkbox" id="guided-autoClean" checked>Clean up photos automatically after cropping</label>
-        <div class="btns"><button type="button" class="btn" id="guided-cleanButton">Clean up this photo</button><button type="button" class="btn" id="guided-swapButton">Swap black and white</button></div>
+        <div class="btns"><button type="button" class="btn primary" id="guided-cutoutButton">Cut out a person or object</button><button type="button" class="btn" id="guided-cleanButton">Clean up a drawing</button><button type="button" class="btn" id="guided-swapButton">Swap black and white</button></div>
+        <p class="note">A photo of a person or a thing: "Cut out" finds the outline and offers effects such as outline only, fill, thicker. A drawing on paper: "Clean up".</p>
       </li>
       <li class="guided-step">
         <h3><span class="guided-number" aria-hidden="true">4</span>Find the best settings for this picture</h3>
@@ -481,6 +483,8 @@ code{font-size:14px;overflow-wrap:anywhere}
 <script src="js/name-in-silhouette.js"></script>
 <script src="js/custom-pairs.js"></script>
 <script src="js/prompt-pictures.js"></script>
+<script src="js/picture-prep.js"></script>
+<script src="js/picture-prep-dialog.js"></script>
 <script src="js/app.js"></script>
 <script src="js/preview-tools.js"></script>
 <script src="js/picture-editor.js"></script>
