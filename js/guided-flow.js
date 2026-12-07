@@ -113,7 +113,7 @@ function useSilhouetteAsPicture(canvas, summary) {
   applyPictureEdits();
   renderSettingsForm(); renderSliders();
   setView('target');
-  setStatus(`Shadow picture ready: ${summary}. Click on the picture to place the lamp, then find the best settings.`);
+  setStatus(`Shadow picture ready: ${summary}. Click on the picture to place the lamp, then use the dials, or "Search deeper" for a more thorough search.`);
   refreshGuidedPictures();
 }
 function swapBlackAndWhite() {
