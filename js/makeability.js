@@ -105,7 +105,7 @@
     body.setAttribute('aria-busy', 'false');
     body.style.opacity = '';
     body.innerHTML = `
-      <div class="verdict"><span class="verdict-light ${verdict.level}" aria-hidden="true"></span><div><div class="verdict-text">${verdict.text}, ${percent(metrics.match)} match</div><div class="verdict-sub">${verdict.sub}</div></div></div>
+      <div class="verdict"><span class="verdict-light ${verdict.level}" aria-hidden="true"></span><div><div class="verdict-text">${verdict.text}, ${percent(metrics.match)} match</div><div class="verdict-sub">${verdict.sub}</div><div class="verdict-sub">${describeSimulationLimits(design)}</div></div></div>
       <dl class="make-facts">${facts.map((fact) => `<div><dt>${fact.label}</dt><dd class="${fact.bad ? 'bad' : ''}">${fact.value}<span class="word">${fact.word}</span></dd></div>`).join('')}</dl>
       ${warnings.length ? `<ul class="make-warnings">${warnings.map((warning) => `<li>${escapeHtml(warning)}</li>`).join('')}</ul>` : ''}
       ${isWood ? cutListHtml(design) : ''}
@@ -113,6 +113,12 @@
       <ol class="make-steps">${steps.map((step) => `<li>${escapeHtml(step)}</li>`).join('')}</ol>
       <div class="btns"><button type="button" class="btn primary" id="makeDownloadButton">Download the files (zip)</button></div>
       <p class="note" id="makeDownloadNote">The zip holds ${isWood ? 'the model, a cut list, ' : 'the STL to print, '}a 1:1 placement template, the piece list and a short README.</p>`;
+  }
+  /** Reminds the reader that the percentage comes from the simulation, which includes the lamp's soft edge. */
+  function describeSimulationLimits(design) {
+    const ledSize = design.settings.ledEmitterSizeMm;
+    const lampPart = Number.isFinite(ledSize) ? `, with a ${ledSize} mm LED and its soft edge` : '';
+    return `Simulation only${lampPart}. Compare with a real print before trusting the last few points.`;
   }
   function markUpdating() { if (body) { body.setAttribute('aria-busy', 'true'); body.style.opacity = '0.55'; } }
 
@@ -149,7 +155,7 @@
       'SHADOW ART: what is in this zip',
       '',
       isWood ? 'Make it from wood sticks (see cut-list.csv).' : 'Print it (see shadow-art.stl).',
-      ...(metrics ? [`Predicted match with your picture: ${percent(metrics.match)}. Pieces: ${metrics.pieces}. Base width: ${millimetres(metrics.plateMm)}. Tallest piece: ${millimetres(metrics.tallestMm)}.`] : []),
+      ...(metrics ? [`Predicted match with your picture: ${percent(metrics.match)} (computer simulation, not yet compared with a real print). Pieces: ${metrics.pieces}. Base width: ${millimetres(metrics.plateMm)}. Tallest piece: ${millimetres(metrics.tallestMm)}.`] : []),
       '',
       'Files',
       '  shadow-art.stl                 the 3D model (millimetres)',
