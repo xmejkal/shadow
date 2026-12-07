@@ -6,6 +6,8 @@
 <title>Shadow art maker</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/ux.css">
+<link rel="stylesheet" href="css/guided-flow.css">
 <style>
 /* VOICE: a calm workshop tool, precise and quiet; the lamp light is the only warmth.
    IDEA: a plaster wall in a dark room, lit by one small LED — the wall IS the canvas you click on.
@@ -53,6 +55,14 @@ header p{margin:8px 0 0;color:var(--muted);max-width:70ch}
 #savedSetups li span{flex:1;font-size:14px;overflow-wrap:anywhere}
 #savedSetups li small{display:block;color:var(--muted);font-size:13px}
 #savedSetups li.empty{color:var(--muted);font-size:14px}
+.builder{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.builder summary{font:600 15px Archivo,Inter,sans-serif;cursor:pointer;min-height:32px}
+.builder-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin:10px 0}
+.builder label{display:grid;gap:4px;font-size:14px}
+.builder input[type=text]{width:100%;font:16px Inter,sans-serif;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+.builder input[type=range]{width:100%;min-height:36px;accent-color:var(--accent)}
+.builder-previews{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.builder-previews canvas{width:min(260px,46%);height:auto;border-radius:6px;border:1px solid var(--line);background:#fff}
 .learning-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
 .learning summary{font:600 15px Archivo,Inter,sans-serif;cursor:pointer;min-height:32px}
 .check-list{max-height:260px;overflow-y:auto;padding-right:4px}
@@ -187,6 +197,20 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
 .limits li{margin:6px 0}
 code{font-size:14px;overflow-wrap:anywhere}
 @media(max-width:900px){.main,.below{grid-template-columns:minmax(0,1fr)}}
+/* WIDE LANDSCAPE SCREENS: the pinned preview sits beside the settings (two columns) so the space is used well.
+   Narrow or portrait devices keep the stacked layout above. Every later section (suggested versions, learning, results) flows
+   in the right column too, and the preview column spans all of them, so nothing ever slides under the pinned preview. */
+@media(min-width:1100px) and (min-aspect-ratio:1/1){
+  main.wrap{max-width:min(1800px,96vw);display:grid;grid-template-columns:minmax(0,1.25fr) minmax(380px,1fr);column-gap:24px;row-gap:0;align-items:start}
+  main.wrap>*{grid-column:2}
+  main.wrap>#dockSentinel{grid-column:1/-1;grid-row:1}
+  main.wrap>.preview-dock{grid-column:1;grid-row:2/span 40;margin-bottom:0;align-self:start}
+  main.wrap>.main{grid-template-columns:minmax(0,1fr)}
+  .learning-grid,.below{grid-template-columns:minmax(0,1fr)}
+  .preview-dock canvas,.preview-dock.is-stuck canvas{max-height:calc(100vh - 230px);min-height:260px}
+  .preview-dock.is-stuck .legend{display:flex}
+  .preview-dock.is-stuck .tabs button{min-height:40px;padding:8px 14px}
+}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -206,6 +230,7 @@ code{font-size:14px;overflow-wrap:anywhere}
           <button type="button" data-view="shadow" aria-pressed="false">Simulated shadow</button>
           <button type="button" data-view="diff" aria-pressed="false">Differences</button>
           <button type="button" data-view="daylight" aria-pressed="false">Lamp off</button>
+          <button type="button" data-view="look" aria-pressed="false" id="lookViewButton" hidden>Hidden look</button>
           <span class="dock-match" id="dockMatch" aria-live="polite"></span>
         </div>
         <div class="canvas-frame" id="canvasFrame"><canvas id="wallCanvas" width="800" height="600" tabindex="0" aria-label="Wall. Click to place the LED; arrow keys nudge it."></canvas></div>
@@ -226,6 +251,54 @@ code{font-size:14px;overflow-wrap:anywhere}
         <div class="legend" id="wallLegend"></div>
     </div>
   </div>
+
+  <section class="card guided" id="guided-flow" aria-labelledby="guided-title">
+    <h2 id="guided-title">From a photo to shadow art</h2>
+    <p class="note" style="margin-top:0">Five steps, top to bottom. Every tool is still available further down.</p>
+    <ol class="guided-steps">
+      <li class="guided-step">
+        <h3><span class="guided-number" aria-hidden="true">1</span>Take or choose a photo</h3>
+        <div class="btns">
+          <label class="btn primary file">Take a photo<input type="file" id="guided-cameraInput" accept="image/*" capture="environment"></label>
+          <button type="button" class="btn" id="guided-webcamButton" hidden>Use the webcam</button>
+          <label class="btn file">Choose a file<input type="file" id="guided-fileInput" accept="image/*,.svg"></label>
+          <select id="guided-exampleSelect" aria-label="Or try an example picture" class="guided-select"></select>
+        </div>
+        <p class="note">On an iPhone or iPad "Take a photo" opens the camera. On a Mac it opens a file picker, so use the webcam button or choose a file.</p>
+      </li>
+      <li class="guided-step">
+        <h3><span class="guided-number" aria-hidden="true">2</span>Choose the part you want</h3>
+        <div class="guided-pictures">
+          <figure><canvas id="guided-photoCanvas" aria-label="The picture as framed"></canvas><figcaption>Your picture</figcaption></figure>
+        </div>
+        <div class="btns"><button type="button" class="btn" id="guided-cropButton">Crop, rotate, mirror</button></div>
+        <p class="note">The crop window opens by itself after you load a photo.</p>
+      </li>
+      <li class="guided-step">
+        <h3><span class="guided-number" aria-hidden="true">3</span>Turn it into a shadow shape</h3>
+        <div class="guided-pictures">
+          <figure><canvas id="guided-maskCanvas" aria-label="The wanted shadow, black is shadow"></canvas><figcaption>Wanted shadow (black)</figcaption></figure>
+        </div>
+        <p class="status" id="guided-cleanInfo" role="status"></p>
+        <label class="check"><input type="checkbox" id="guided-autoClean" checked>Clean up photos automatically after cropping</label>
+        <div class="btns"><button type="button" class="btn" id="guided-cleanButton">Clean up this photo</button><button type="button" class="btn" id="guided-swapButton">Swap black and white</button></div>
+      </li>
+      <li class="guided-step">
+        <h3><span class="guided-number" aria-hidden="true">4</span>Find the best settings for this picture</h3>
+        <p class="note" style="margin-top:0">Click on the big picture to place the lamp first. The search uses that spot.</p>
+        <div class="mode-switch" id="guided-effort" role="group" aria-label="How long to search"></div>
+        <div class="btns" style="margin-top:10px"><button type="button" class="btn primary" id="guided-learnButton">Find the best settings</button><button type="button" class="btn" id="guided-stopButton" disabled>Stop</button></div>
+        <progress id="guided-progressBar" class="guided-progress" max="1" value="0" hidden aria-label="Search progress"></progress>
+        <p class="status" id="guided-progress" role="status"></p>
+      </li>
+      <li class="guided-step">
+        <h3><span class="guided-number" aria-hidden="true">5</span>Pick one, name it, keep it</h3>
+        <div class="guided-results" id="guided-results"></div>
+        <div class="btns" id="guided-resultActions" hidden><button type="button" class="btn" id="guided-improveButton">Keep improving these</button><button type="button" class="btn" id="guided-exportButton" hidden>Export saved setups</button></div>
+        <p class="note">The best result is saved automatically. Saved setups stay in this browser only; open "Saved setups" further down to load them again or export them.</p>
+      </li>
+    </ol>
+  </section>
 
   <div class="main">
     <section class="wall live-controls" aria-label="Live settings">
@@ -261,6 +334,40 @@ code{font-size:14px;overflow-wrap:anywhere}
     </aside>
   </div>
 
+  <section class="card" style="margin-top:20px" aria-label="Hidden shapes" id="hiddenShapes">
+    <h2>Hidden shapes: two pictures in one object</h2>
+    <p class="note" style="margin:0 0 12px">With the lamp off the blocks look like one picture. Switch the lamp on and their shadow is a different one. Pick a pair, wait a few seconds while it learns, then flip between "Simulated shadow" (lamp on) and "Lamp off" above. "Shadow" is how well the shadow matches, "Look" is how well the blocks draw the hidden picture. The hidden picture can only appear inside the dark part of the shadow.</p>
+    <div class="presets" id="hiddenPairGallery"></div>
+    <div class="btns" style="margin-top:12px;align-items:center"><label class="btn file">Use my own picture as the hidden look<input type="file" id="lookFileInput" accept="image/*,.svg"></label><button type="button" class="btn" id="clearLookButton">Remove the hidden look</button><span class="note" id="lookNote" style="margin:0"></span></div>
+    <details class="builder" id="promptBuilder" open>
+      <summary>Describe both pictures and let Claude draw them</summary>
+      <p class="note" style="margin:6px 0 0">Type what the blocks should look like with the lamp off and what the shadow should show. Claude draws two bold silhouettes; the hidden one is trimmed to fit inside the shadow. Simple shapes work best (an animal, a heart, a moon, a tree); detailed faces do not.</p>
+      <div class="builder-grid">
+        <label>Lamp off: what do the blocks look like?<input type="text" id="promptLook" maxlength="300" placeholder="a cat sitting"></label>
+        <label>Lamp on: what does the shadow show?<input type="text" id="promptShadow" maxlength="300" placeholder="a big full moon"></label>
+      </div>
+      <div class="btns" style="align-items:center"><button type="button" class="btn primary" id="promptMakeButton" disabled>Draw both with Claude</button><span class="note" id="promptNote" style="margin:0" role="status">Checking whether Claude is available…</span></div>
+      <div class="builder-previews"><canvas id="promptLookPreview" width="300" height="200" aria-label="Hidden picture drawn by Claude" hidden></canvas><canvas id="promptShadowPreview" width="300" height="200" aria-label="Shadow picture drawn by Claude" hidden></canvas></div>
+    </details>
+
+    <details class="builder" id="nameFaceBuilder" open>
+      <summary>Hide a name inside a face</summary>
+      <p class="note" style="margin:6px 0 0">The blocks spell a name with the lamp off; the shadow is a face in profile. Use the example profile, or upload a photo of a face in profile on a plain background (it stays in your browser) and adjust the tolerance until the black shape is clean.</p>
+      <div class="builder-grid">
+        <label>Name<input type="text" id="nameFaceName" maxlength="24" value="ALEX" autocomplete="off"></label>
+        <label>Background tolerance<input type="range" id="nameFaceTolerance" min="10" max="200" step="5" value="60" disabled></label>
+      </div>
+      <div class="btns" style="align-items:center">
+        <label class="btn file">Upload a profile photo<input type="file" id="nameFacePhoto" accept="image/*"></label>
+        <button type="button" class="btn" id="nameFaceExample">Use the example profile</button>
+        <label class="check" style="margin:0"><input type="checkbox" id="nameFaceMirror">Face the other way</label>
+        <button type="button" class="btn primary" id="nameFaceMake">Make it</button>
+      </div>
+      <p class="note" id="nameFaceNote" role="status" style="margin:8px 0 0"></p>
+      <div class="builder-previews"><canvas id="nameFacePreview" width="300" height="200" aria-label="Preview: the name inside the face silhouette"></canvas></div>
+    </details>
+  </section>
+
   <section class="card" style="margin-top:20px" aria-label="Suggested versions">
     <h2>Suggested versions</h2>
     <p class="note" style="margin:0 0 12px">Ten ready-made setups across both engines, previewed with your picture and lamp position. "Match" is how much of the shadow lands where the picture is dark. Click one to use it, then fine-tune with the sliders.</p>
@@ -275,9 +382,10 @@ code{font-size:14px;overflow-wrap:anywhere}
 
   <details class="card learning collapsible" style="margin-top:20px" aria-label="Self-learning">
 <summary><h2>Self-learning: find the best settings</h2></summary>
-    <p class="note" style="margin:0 0 12px">Tries many setups for the <b id="learning-engineName"></b> on the test pictures you tick, and keeps the ones whose shadows match best. Unticked settings stay locked at their current values. The picture cleanup settings are never changed.</p>
+    <p class="note" style="margin:0 0 12px">Tries many setups for the <b id="learning-engineName"></b> on your picture (or on the test pictures you tick) and keeps the ones whose shadows match best. Unticked settings stay locked at their current values. "Learning steps" is locked by default because it makes every try much slower. The picture cleanup settings are never changed. The guided steps at the top use the same search.</p>
     <div class="learning-grid">
       <div>
+        <div class="row"><label for="learning-sourceSelect">Learn on<small id="learning-sourceDescription"></small></label><select id="learning-sourceSelect"></select></div>
         <div class="row"><label for="learning-strategySelect">Learning strategy<small id="learning-strategyDescription"></small></label><select id="learning-strategySelect"></select></div>
         <label class="slider light"><span>Generations<output id="learning-generations-output">15</output></span><input type="range" id="learning-generations" min="3" max="60" step="1" value="15"></label>
         <label class="slider light"><span>Setups per generation<output id="learning-population-output">12</output></span><input type="range" id="learning-population" min="4" max="40" step="1" value="12"></label>
@@ -286,7 +394,7 @@ code{font-size:14px;overflow-wrap:anywhere}
         <p class="status" id="learning-progress" role="status"></p>
       </div>
       <details open><summary>Settings it may change</summary><div id="learning-parameters" class="check-list"></div></details>
-      <details open><summary>Pictures to learn on</summary><div id="learning-pictures" class="check-list"></div></details>
+      <details open id="learning-picturesBox"><summary>Test pictures to learn on</summary><div id="learning-pictures" class="check-list"></div></details>
     </div>
     <div class="fig chart-fig"><svg id="learning-chart" role="img" aria-label="Score per generation"></svg></div>
     <div class="legend" style="color:var(--muted)"><span><i style="background:var(--accent)"></i>best so far</span><span><i style="background:var(--muted)"></i>average of each generation</span></div>
@@ -319,6 +427,13 @@ code{font-size:14px;overflow-wrap:anywhere}
 </main>
 
 
+
+<div class="editor-backdrop" id="guided-webcamDialog" hidden role="dialog" aria-modal="true" aria-label="Webcam">
+  <div class="editor" style="grid-template-rows:minmax(0,1fr) auto;height:auto;max-height:100%">
+    <video id="guided-webcamVideo" autoplay playsinline muted style="width:100%;max-height:70vh;background:#000;border-radius:10px"></video>
+    <div class="btns"><button type="button" class="btn primary" id="guided-webcamCapture">Take the photo</button><button type="button" class="btn" id="guided-webcamCancel">Cancel</button></div>
+  </div>
+</div>
 
 <div class="editor-backdrop" id="editor-dialog" hidden role="dialog" aria-modal="true" aria-labelledby="editor-title">
   <div class="editor">
@@ -355,15 +470,28 @@ code{font-size:14px;overflow-wrap:anywhere}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="js/shared.js"></script>
 <script src="js/engines/cylinder-stencil.js"></script>
+<script src="js/lamp-off-looks.js"></script>
 <script src="js/engines/standing-blocks.js"></script>
 <script src="js/engines/scattered-placement.js"></script>
+<script src="js/engines/terrain-board.js"></script>
 <script src="js/picture-cleanup.js"></script>
 <script src="js/test-pictures.js"></script>
 <script src="js/presets.js"></script>
+<script src="js/hidden-pairs.js"></script>
+<script src="js/name-in-silhouette.js"></script>
+<script src="js/custom-pairs.js"></script>
+<script src="js/prompt-pictures.js"></script>
 <script src="js/app.js"></script>
 <script src="js/preview-tools.js"></script>
 <script src="js/picture-editor.js"></script>
+<script src="js/hidden-shape-ui.js"></script>
 <script src="js/learning-strategies.js"></script>
+<script src="js/learning-sources.js"></script>
 <script src="js/learning.js"></script>
+<script src="js/guided-flow.js"></script>
+<script src="js/ux-layout.js"></script>
+<script src="js/build-setup.js"></script>
+<script src="js/effect-dials.js"></script>
+<script src="js/makeability.js"></script>
 </body>
 </html>

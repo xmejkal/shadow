@@ -4,7 +4,10 @@
 A browser-only tool that turns a black-and-white picture into printable shadow-casting geometry around a small lamp. The owner, Petr, builds DIY embedded and 3D-printing projects. This repository is its own project.
 
 ## Hard rules
-- **Browser only, no build step.** Plain classic `<script>` files loaded in order from `index.html`: `shared.js`, the engines, `picture-cleanup.js`, `test-pictures.js`, `presets.js`, `app.js`, then `preview-tools.js`, `picture-editor.js`, `learning-strategies.js` and `learning.js` (these use app.js functions; app.js calls into them only behind `typeof` checks). No ES modules, so it works from `file://` and as a published Claude artifact. Libraries come only from public CDNs (cdnjs, jsdelivr): three.js r128 and JSZip 3.10.1. Free, reusable libraries only.
+- **Browser only, no build step.** Plain classic `<script>` files loaded in the order listed in `index.html` (the order matters, see below). No ES modules, so it works from `file://` and as a published Claude artifact. Libraries come only from public CDNs (cdnjs, jsdelivr): three.js r128 and JSZip 3.10.1. Free, reusable libraries only.
+  - Order: `shared.js`, engines (`cylinder-stencil`, `standing-blocks`, `scattered-placement`, `terrain-board`; `lamp-off-looks.js` before the blocks engine), `picture-cleanup.js`, `test-pictures.js`, `presets.js`, hidden-shape data (`hidden-pairs`, `name-in-silhouette`, `custom-pairs`, `prompt-pictures`), then `app.js`, then the layers that use app.js functions behind `typeof` checks: `preview-tools`, `picture-editor`, `hidden-shape-ui`, `learning-strategies`, `learning-sources`, `learning`, `guided-flow`, and finally the UX layer `ux-layout`, `build-setup`, `effect-dials`, `makeability`.
+  - The UX layer wraps four globals: `window.renderStats` and `window.renderSliders` (ux-layout.js), `standingBlocksEngine.plan` (build-setup.js) and `standingBlocksEngine.extraFiles` (makeability.js). Keep the wrap order. The dials, wood stock and makeability card only understand the standing-blocks engine; they must stay inactive for other engines (terrain board, cylinder stencil).
+  - Features: hidden-shape mode (lamp-off look vs shadow), terrain board engine, guided photo flow, UX layer (build setup, five effect dials, makeability card).
 - **Learning strategies are a strategy pattern too** (`js/learning-strategies.js`, ask/tell on genomes in [0, 1)).
 - **Engines are a strategy pattern.** New geometry ideas go in a new file under `js/engines/`, registered in `SHADE_ENGINES` in `js/app.js`. The engine interface is documented in `js/shared.js` and `README.md`. `app.js` stays engine-agnostic.
 - **Coding style:** clear, descriptive names (no cryptic abbreviations or single letters), named constants instead of magic numbers, small focused functions, and doc comments on anything non-obvious.
@@ -23,5 +26,6 @@ A browser-only tool that turns a black-and-white picture into printable shadow-c
 - When publishing as a Claude artifact, publish all files (index.html plus js/**) and declare the `downloads` capability.
 
 ## Checking work
+- Before publishing the artifact or merging, run `tests/pre-publish.sh` (node --check on every script, then the smoke test). A stray trailing `//` comment once blanked the live page. Re-read the live artifact version first and merge onto it; several threads publish to it.
 - `node tests/smoke-test.js` (needs Playwright) loads the page headlessly, runs both engines and checks the meshes. Set `SHADOW_ART_LOCAL_LIBS=/path/to/node_modules` to serve three and jszip locally when offline.
 - Check meshes with `trimesh` (Python): every body should be watertight. Separate overlapping bodies, such as blocks on a plate, are fine, because slicers merge them.
