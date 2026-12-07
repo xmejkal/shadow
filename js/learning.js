@@ -14,6 +14,10 @@
 
 const LEARNING_SIMULATION_LONG_SIDE_PX = 140;
 const WARNING_PENALTY = 0.02;
+/** Printability floor: a learned setup whose thinnest piece is below this loses score in proportion to the shortfall. */
+const DEFAULT_MIN_PRINTABLE_PIECE_MM = 1.2;
+/** Score lost by a piece of (almost) zero width. A 0.1 mm sliver costs about 0.14, more than the margin that separates candidates. */
+const THIN_PIECE_MAX_PENALTY = 0.15;
 const DEFAULT_LEARNING_PICTURES = ['circle', 'star', 'bird', 'cat', 'hello', 'spiral'];
 /** Locked unless the user unticks them. learningSteps is locked because it makes every try several times slower. */
 const LOCKED_BY_DEFAULT = ['wallImageWidthMm', 'ledEmitterSizeMm', 'cellSizeMm', 'maxBlockRotationDeg', 'groundPlateThicknessMm', 'learningSteps'];
@@ -96,6 +100,18 @@ function encodeSettings(settings, freeFields) {
 }
 
 /* ---------- Scoring ---------- */
+/** Thinnest piece the learned result may contain: the build setup's rule when the build card is loaded. */
+function minPrintablePieceMm() {
+  const fromBuildSetup = typeof BuildSetup !== 'undefined' && BuildSetup.minPieceWidthMm ? BuildSetup.minPieceWidthMm() : null;
+  return Math.max(DEFAULT_MIN_PRINTABLE_PIECE_MM, fromBuildSetup || 0);
+}
+/** 0 when every piece is wide enough, up to THIN_PIECE_MAX_PENALTY for a sliver. Engines without a thinnestBlock are not judged. */
+function thinPiecePenalty(design) {
+  if (!Number.isFinite(design.thinnestBlock)) return 0;
+  const floor = minPrintablePieceMm();
+  const shortfall = Math.max(0, floor - design.thinnestBlock) / floor;
+  return THIN_PIECE_MAX_PENALTY * shortfall;
+}
 function scoreSettings(engine, settings, pictures, penaliseWarnings) {
   let total = 0;
   for (const picture of pictures) {
@@ -104,6 +120,7 @@ function scoreSettings(engine, settings, pictures, penaliseWarnings) {
       const simulation = simulateShadow(design, picture.target, true, LEARNING_SIMULATION_LONG_SIDE_PX);
       let score = compareShadowWithPicture(simulation, picture.target).match;
       if (penaliseWarnings) score -= WARNING_PENALTY * engine.summarize(design).filter((row) => row.isWarning).length;
+      score -= thinPiecePenalty(design);
       total += score;
     } catch { /* impossible setup for this picture scores 0 */ }
   }
