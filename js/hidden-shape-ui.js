@@ -78,20 +78,35 @@ function loadHiddenPairDefinition(pair) {
   for (const button of hiddenShapeElements.gallery.querySelectorAll('[data-hidden-pair]')) button.setAttribute('aria-pressed', String(button.dataset.hiddenPair === pair.id));
 }
 
-/** Loads any picture file as the hidden look and switches the look mode on. */
+/** Makes a black-on-white canvas the hidden look and switches the look mode on. */
+function applyLookCanvas(canvas, lookName) {
+  const raster = rasterizePicture(canvas.width, canvas.height, (context, canvasWidth, canvasHeight) => context.drawImage(canvas, 0, 0, canvasWidth, canvasHeight));
+  hiddenShape.activePairId = null;
+  state.settings.lampOffLookId = LOOK_TOP_VIEW_DOTS_ID;
+  setLookTarget(lookTargetFromRaster(raster), lookName);
+  saveSettings(); renderSettingsForm(); renderSliders();
+  setStatus(`Hidden look loaded: ${lookName}. Dark parts of it become blocks; it only shows inside the dark part of the shadow picture.`);
+  scheduleRegenerate(0);
+}
+
+/** Loads any picture file as the hidden look. A photo goes through the picture prep window (cut-out and effects) first. */
 function loadLookImageFile(file) {
   const url = URL.createObjectURL(file);
   const image = new Image();
   image.onload = () => {
-    const width = image.naturalWidth || TEST_PICTURE_WIDTH, height = image.naturalHeight || TEST_PICTURE_HEIGHT;
-    const raster = rasterizePicture(width, height, (context, canvasWidth, canvasHeight) => context.drawImage(image, 0, 0, canvasWidth, canvasHeight));
-    hiddenShape.activePairId = null;
-    state.settings.lampOffLookId = LOOK_TOP_VIEW_DOTS_ID;
-    setLookTarget(lookTargetFromRaster(raster), file.name);
-    saveSettings(); renderSettingsForm(); renderSliders();
-    setStatus(`Hidden look loaded from ${file.name}. Dark parts of it become blocks; it only shows inside the dark part of the shadow picture.`);
-    scheduleRegenerate(0);
+    const photo = document.createElement('canvas');
+    photo.width = image.naturalWidth || TEST_PICTURE_WIDTH; photo.height = image.naturalHeight || TEST_PICTURE_HEIGHT;
+    const photoContext = photo.getContext('2d');
+    photoContext.fillStyle = '#ffffff'; photoContext.fillRect(0, 0, photo.width, photo.height);
+    photoContext.drawImage(image, 0, 0);
     URL.revokeObjectURL(url);
+    if (typeof openPicturePrep === 'function') {
+      openPicturePrep({
+        title: 'Prepare the hidden look', sourceCanvas: photo,
+        note: 'The dark parts of this picture become the blocks you see with the lamp off. Choose how to find the shape, then add effects.',
+        onUse: (canvas, summary) => applyLookCanvas(canvas, `${file.name} (${summary})`),
+      });
+    } else applyLookCanvas(photo, file.name);
   };
   image.onerror = () => { setStatus('Could not open that file as a picture.', true); URL.revokeObjectURL(url); };
   image.src = url;
