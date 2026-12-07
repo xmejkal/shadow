@@ -492,6 +492,34 @@ const terrainBoardEngine = {
       '',
       'Print the board flat on its base. It needs no supports.',
     ];
-    return [{ name: 'terrain-board-lamp-position.txt', content: lines.join('\n') + '\n' }];
+    return [
+      { name: 'terrain-board-lamp-position.txt', content: lines.join('\n') + '\n' },
+      { name: 'README.txt', content: terrainReadmeText(design) },
+    ];
   },
 };
+
+/** Plain-words README for the terrain zip, with the honest limits of what has been checked so far. */
+function terrainReadmeText(design) {
+  const hasComparison = typeof state !== 'undefined' && state.lastComparison && Number.isFinite(state.lastComparison.match);
+  const predictedMatch = hasComparison ? `${Math.round(state.lastComparison.match * 100)} %` : null;
+  const lines = [
+    'SHADOW ART: terrain board',
+    '',
+    'Print it (shadow-art.stl), put one LED at the position in terrain-board-lamp-position.txt, and look at the shadow on a white wall or a sheet held flat.',
+    ...(predictedMatch ? [`Predicted match with your picture: ${predictedMatch} (computer simulation).`] : []),
+    `Board: ${design.boardWidthMm.toFixed(0)} x ${design.boardDepthMm.toFixed(0)} mm, highest point ${design.maxHeightMm.toFixed(1)} mm above the floor.`,
+    '',
+    'Please read: what is and is not known',
+    '  The numbers come from a simulation only. When this was written no terrain board had been printed and photographed yet.',
+    '  If your real result is far below the prediction (more than about 10 points), tell the author: that is useful, it tests the model.',
+    '  Expect a faint thin lit line at the front of each ridge, most visible in long dark areas.',
+    '  Thin line drawings come out weakest. Bold shapes (moon, heart, bird) work best.',
+    '  Shadow that falls inside the clear circle around the lamp is lost.',
+    '  Use opaque filament. Light-coloured thin walls can leak light, and a small LED gives a sharper shadow.',
+    '',
+    'Printing',
+    '  Print flat on its base, no supports needed. The file is large (many small triangles): if your slicer is slow, use a larger surface cell in the settings.',
+  ];
+  return lines.join('\n') + '\n';
+}
