@@ -313,7 +313,7 @@
       </div>`;
     }).join('') + `
       <div class="suggest-box" id="suggestBox">
-        <div class="btns"><button type="button" class="btn primary" id="suggestButton">Find the best combination</button><button type="button" class="btn" id="resetLearningButton">Forget what it learned</button></div>
+        <div class="btns"><button type="button" class="btn primary" id="suggestButton">Quick find: best combination</button><button type="button" class="btn" id="resetLearningButton">Forget what it learned</button></div>
         <p class="suggest-line" id="suggestLine" role="status"></p>
         <div id="suggestResult" hidden></div>
       </div>
