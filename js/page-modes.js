@@ -4,7 +4,7 @@
  *
  * A new mode = one entry here, a card, and its line in css/page-modes.css.
  *   PageModes.show(modeId)     switches the mode and opens its card
- *   PageModes.openStep(cardId) opens one step card (the browser folds the others) and brings it into view
+ *   PageModes.openStep(cardId) opens one step card (the browser folds the others) and brings it into view; without an id, the mode's own card
  */
 (function () {
   'use strict';
@@ -34,7 +34,7 @@
       if (top < hiddenAbove || top > window.innerHeight / 2) card.scrollIntoView({ block: 'start' });
     });
   }
-  function openStep(cardId) {
+  function openStep(cardId = PAGE_MODES.find((mode) => mode.id === document.body.dataset.mode).cardId) {
     const card = document.getElementById(cardId);
     card.open = true;
     keepInView(card);

@@ -4,7 +4,7 @@ body:not([data-mode=hidden-shape]) #hiddenShapes,
 body:not([data-mode=name-in-face]) #nameFaceBuilder,
 body:not([data-mode=sculpture]) #sculptureLab{display:none}
 /* The Sculpture lab has its own walls, 3D view and download, so the single-lamp object steps aside. */
-body[data-mode=sculpture] :is(.preview-dock,#effectPanel,.advanced-toggle,.limits,.adv-only){display:none!important}
+body[data-mode=sculpture] :is(.preview-dock,#firstRunGuide,#effectPanel,.advanced-toggle,.limits,.adv-only){display:none!important}
 main.wrap>#sculptureLab{grid-column:1/-1;margin-top:0!important}
 
 .mode-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:16px}
@@ -14,7 +14,7 @@ main.wrap>#sculptureLab{grid-column:1/-1;margin-top:0!important}
 .mode-tabs button:hover{border-color:var(--accent)}
 .mode-tabs button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .mode-tabs button[aria-pressed=true] span{color:inherit}
-@media(max-width:600px){.mode-tabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:12px}.mode-tabs button{padding:8px 12px}}
+@media(max-width:600px){.mode-tabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:12px}.mode-tabs button{padding:8px 12px;align-content:center}.mode-tabs span{display:none}}
 
 @media(max-width:600px){#hiddenPairGallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}
 
@@ -35,3 +35,13 @@ main.wrap>.page-step{margin:0 0 16px}
 .preview-dock .status{color:#bdbab3;margin:4px 2px 0;font-size:13px}
 .preview-dock .status.error{color:#ff8a80}
 @media(min-width:1100px) and (min-aspect-ratio:1/1){header.wrap{max-width:min(1800px,96vw)}}
+
+/* First-run guide (js/first-run-guide.js) */
+.guide{margin-bottom:16px;border-color:var(--accent)}
+.guide-steps{list-style:none;display:flex;flex-wrap:wrap;gap:4px 14px;margin:0;padding:0}
+.guide-steps button{display:inline-flex;align-items:center;min-height:44px;padding:0;border:0;background:none;color:var(--muted);font:600 14px Inter,sans-serif;cursor:pointer}
+.guide-steps .ux-step{margin-right:6px;background:var(--bg);color:var(--ink);border:1px solid var(--line-strong)}
+.guide-steps [aria-current] button{color:var(--ink)}
+.guide-steps [aria-current] .ux-step{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+@media(max-width:600px){.guide-steps{justify-content:space-between;gap:0 4px}.guide-steps button{font-size:13px}.guide-steps .ux-step{margin-right:4px}}
+.guide-text{margin:2px 0 10px;font-size:15px}

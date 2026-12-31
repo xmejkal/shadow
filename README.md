@@ -110,6 +110,7 @@ js/parameter-search.js        search strategies shared by the lamp spot search a
 js/sculpture-lab-*.js         two-lamp sculpture: each lamp casts its own picture on its own wall
 js/hidden-*.js, js/lamp-off-looks.js   hidden shape: a second picture seen with the lamp off
 js/page-modes.js              tabs: one mode (Photo, Hidden shape, Name in a face, Sculpture lab) at a time
+js/first-run-guide.js         four-step guide for a first visit, brought back with "Show me how it works"
 js/engines/*.js               one file per engine; scattered-placement.js is the blocks engine's learned placement
 js/app.js                     UI, simulation, 3D view (three.js), STL and zip export
 tests/smoke-test.js           headless check: loads the page, runs every engine, checks the output
