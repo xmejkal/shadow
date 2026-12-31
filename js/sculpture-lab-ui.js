@@ -1,21 +1,22 @@
-/* Sculpture lab card: pick two pictures, let the learner find lamp positions and picture placements, look at the
- * carved object in 3D, check both shadows, download the STL. Needs SculptureLab (sculpture-lab-core.js) and the
- * page's TEST_PICTURES. The card builds itself and inserts after the "Hidden shapes" card; it touches no other part
+/* Sculpture lab card: pick a picture for each of two or three lamps, let the learner find lamp positions and picture
+ * placements, look at the carved object in 3D, check every shadow, download the STL. Needs SculptureLab
+ * (sculpture-lab-core.js), SlicedRun (long calculations run in short slices) and the page's TEST_PICTURES. The card builds itself and inserts after the "Hidden shapes" card; it touches no other part
  * of the page. All numbers are simulation only. */
 (function () {
   'use strict';
   if (typeof SculptureLab === 'undefined') { console.warn('Sculpture lab: core script missing, card not added.'); return; }
 
-  const { DEFAULTS, GENES, PICTURE_FITS } = SculptureLab;
+  const { DEFAULTS, PICTURE_LABELS, PICTURE_FITS } = SculptureLab;
   const TEST_PICTURE_SIZE = [1200, 800];
-  const DEFAULT_PICTURE_IDS = ['star', 'cat'];
+  const DEFAULT_PICTURE_IDS = ['star', 'cat', 'heart'];   // one per lamp; the third is used with three lamps
+  const LAMP_COUNTS = [2, 3], LAMP_HEIGHT_MAX_MM = 80, LAMP_HEIGHT_STEP_MM = 5;
   const DEFAULT_FIT = 'stretch-rows';
   const TRIES_MIN = 100, TRIES_MAX = 3000, TRIES_STEP = 100, TRIES_DEFAULT = 600;
-  const TIME_SLICE_MS = 40, REDRAW_INTERVAL_MS = 700, GENE_DEBOUNCE_MS = 150, FIRST_DRAW_DELAY_MS = 250;
+  const REBUILD_INTERVAL_MS = 2500, GENE_DEBOUNCE_MS = 150;
   const DARK_THRESHOLD = 128;
   const WALL_COLORS = { background: [243, 231, 210], both: [34, 34, 40], extra: [214, 69, 61], missing: [111, 168, 220] };
   const OBJECT_COLOR = 0xd9a35b, LAMP_COLOR = 0xffd27a;
-  const OBJECT_CENTER_HEIGHT_MM = 40, NEAR_CAMERA_MM = [170, 150, 230], WHOLE_RIG_FACTOR = 3.2;
+  const OBJECT_CENTER_HEIGHT_MM = 40, TABLE_RADIUS_MM = 95, LAMP_MARKER_LIFT_MM = 6, NEAR_CAMERA_MM = [170, 150, 230], WHOLE_RIG_FACTOR = 3.2;
   const SAVE_WAIT_MS = 3000;
   const FIRST_SEARCH_TRIES = 250;   // a short search when the card first scrolls into view, so it opens on a real result
 
@@ -64,8 +65,8 @@
     controls.enableDamping = false;
     scene.add(new THREE.HemisphereLight(0xffffff, 0x555566, 0.85));
     const sun = new THREE.DirectionalLight(0xffffff, 0.6); sun.position.set(200, 400, 150); scene.add(sun);
-    const table = new THREE.Mesh(new THREE.CircleGeometry(70, 48), new THREE.MeshStandardMaterial({ color: 0x3a3d44, side: THREE.DoubleSide }));
-    table.rotation.x = -Math.PI / 2; table.position.y = -0.2; scene.add(table);
+    const table = new THREE.Mesh(new THREE.CircleGeometry(TABLE_RADIUS_MM, 48), new THREE.MeshStandardMaterial({ color: 0x3a3d44, side: THREE.DoubleSide }));
+    table.rotation.x = -Math.PI / 2; table.position.y = -DEFAULTS.plateMm - 0.2; scene.add(table);
     const dynamic = new THREE.Group(); scene.add(dynamic);
     let wholeRig = false, rigRadius = 600;
 
@@ -93,14 +94,14 @@
 
     return {
       /** Replaces the object, the lamp markers and the walls (each wall shows the canvas given for it). */
-      update(positions, lamps, views, wallCanvases, config) {
+      update({ triangles, lamps, views, config }, wallCanvases) {
         clearDynamic();
         const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.BufferAttribute(toViewerSpace(positions), 3)); geometry.computeVertexNormals();
+        geometry.setAttribute('position', new THREE.BufferAttribute(toViewerSpace(triangles), 3)); geometry.computeVertexNormals();
         dynamic.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: OBJECT_COLOR, roughness: 0.8 })));
         let farthest = 150;
         lamps.forEach((lamp, index) => {
-          const view = views[index], lampPoint = new THREE.Vector3(lamp.x, 6, -lamp.y);
+          const view = views[index], lampPoint = new THREE.Vector3(lamp.x, lamp.heightMm + LAMP_MARKER_LIFT_MM, -lamp.y);
           const marker = new THREE.Mesh(new THREE.SphereGeometry(7, 16, 12), new THREE.MeshBasicMaterial({ color: LAMP_COLOR })); marker.position.copy(lampPoint); dynamic.add(marker);
           const wallCentre = new THREE.Vector3(view.axis[0] * lamp.wallDistanceMm, 0, -view.axis[1] * lamp.wallDistanceMm);
           const wallWidth = config.pictureColumns * view.pixelMm, wallHeight = config.pictureRows * view.pixelMm;
@@ -138,15 +139,16 @@
     const section = document.createElement('section');
     section.className = 'card sculpture-lab'; section.id = 'sculptureLab'; section.setAttribute('aria-labelledby', 'lab-title'); section.style.marginTop = '20px';
     section.innerHTML = `
-      <h2 id="lab-title">Sculpture lab: two lamps, one object</h2>
-      <p class="note" style="margin:0 0 12px">One printed object, two small lamps, two walls. Lamp A throws picture A on its wall and lamp B throws picture B on another wall. The learner moves the lamps and fits the pictures; the object is whatever is left when every block that would spoil a shadow is carved away. Parts that would float are left out. Simulation only, nothing printed yet: pictures with very different shapes (the moon and a house, for example) do not work.</p>
+      <h2 id="lab-title">Sculpture lab: several lamps, one object</h2>
+      <p class="note" style="margin:0 0 12px">One printed object, two or three small lamps, a wall for each. Every lamp throws its own picture on its own wall. The learner moves the lamps and fits the pictures; the object is what is left when everything that would spoil a shadow is carved away. It comes as one piece on a round base plate. Loose parts, such as the stars beside a moon, are held by thin struts, which show as thin lines in the shadow. Simulation only, nothing printed yet.</p>
       <div class="lab-layout">
         <div>
+          <label class="lab-field">Number of lamps<select id="lab-lampCount" aria-label="Number of lamps">${LAMP_COUNTS.map((count) => `<option value="${count}">${count} lamps, ${count} pictures</option>`).join('')}</select></label>
           <div class="lab-pickers">
-            <div class="lab-picker"><strong>Picture for lamp A</strong><div class="lab-picker-row"><select id="lab-pickA" aria-label="Picture for lamp A"></select><label class="btn small file">Use my own<input type="file" id="lab-fileA" accept="image/*,.svg"></label></div></div>
-            <div class="lab-picker"><strong>Picture for lamp B</strong><div class="lab-picker-row"><select id="lab-pickB" aria-label="Picture for lamp B"></select><label class="btn small file">Use my own<input type="file" id="lab-fileB" accept="image/*,.svg"></label></div></div>
+            ${PICTURE_LABELS.map((letter) => `<div class="lab-picker" id="lab-picker${letter}"><strong>Picture for lamp ${letter}</strong><div class="lab-picker-row"><select id="lab-pick${letter}" aria-label="Picture for lamp ${letter}"></select><label class="btn small file">Use my own<input type="file" id="lab-file${letter}" accept="image/*,.svg"></label></div></div>`).join('')}
           </div>
           <label class="lab-field">How the pictures are fitted<select id="lab-fit" aria-label="How the pictures are fitted"></select></label>
+          <label class="lab-field"><span>Lamps stand above the base plate by <output id="lab-lampHeightOutput"></output></span><input type="range" id="lab-lampHeight" min="0" max="${LAMP_HEIGHT_MAX_MM}" step="${LAMP_HEIGHT_STEP_MM}" value="0"></label>
           <label class="lab-field"><span>Tries per search <output id="lab-triesOutput"></output></span><input type="range" id="lab-tries" min="${TRIES_MIN}" max="${TRIES_MAX}" step="${TRIES_STEP}" value="${TRIES_DEFAULT}"></label>
           <div class="btns" style="margin-top:12px"><button type="button" class="btn primary" id="lab-learn">Find lamp positions</button><button type="button" class="btn" id="lab-stop" disabled>Stop</button><button type="button" class="btn" id="lab-reset">Start over</button></div>
           <progress id="lab-progress" max="1" value="0" hidden aria-label="Search progress"></progress>
@@ -160,8 +162,7 @@
           <div class="lab-viewer" id="lab-viewer"><div class="lab-viewer-message" id="lab-viewerMessage">Preparing the 3D view…</div>
             <div class="lab-viewer-tools"><button type="button" id="lab-camNear">Object</button><button type="button" id="lab-camRig">Whole set-up</button></div></div>
           <div class="lab-walls">
-            <figure class="lab-wall"><canvas id="lab-wallA" width="${DEFAULTS.pictureColumns}" height="${DEFAULTS.pictureRows}" role="img" aria-label="Wall of lamp A: wanted and simulated shadow"></canvas><figcaption id="lab-captionA"></figcaption></figure>
-            <figure class="lab-wall"><canvas id="lab-wallB" width="${DEFAULTS.pictureColumns}" height="${DEFAULTS.pictureRows}" role="img" aria-label="Wall of lamp B: wanted and simulated shadow"></canvas><figcaption id="lab-captionB"></figcaption></figure>
+            ${PICTURE_LABELS.map((letter) => `<figure class="lab-wall" id="lab-figure${letter}"><canvas id="lab-wall${letter}" width="${DEFAULTS.pictureColumns}" height="${DEFAULTS.pictureRows}" role="img" aria-label="Wall of lamp ${letter}: wanted and simulated shadow"></canvas><figcaption id="lab-caption${letter}"></figcaption></figure>`).join('')}
           </div>
           <div class="lab-legend"><span><i style="background:rgb(${WALL_COLORS.both})"></i>shadow where wanted</span><span><i style="background:rgb(${WALL_COLORS.extra})"></i>stray shadow</span><span><i style="background:rgb(${WALL_COLORS.missing})"></i>missing shadow</span></div>
         </div>
@@ -179,12 +180,13 @@
     const anchor = document.getElementById('hiddenShapes');
     if (anchor) anchor.insertAdjacentElement('afterend', section); else (document.querySelector('main') || document.body).appendChild(section);
     const $ = (id) => section.querySelector(`#lab-${id}`);
-    const el = { pickA: $('pickA'), pickB: $('pickB'), fileA: $('fileA'), fileB: $('fileB'), fit: $('fit'), tries: $('tries'), triesOutput: $('triesOutput'), learn: $('learn'), stop: $('stop'), reset: $('reset'), progress: $('progress'), status: $('status'), stats: $('stats'), rig: $('rig'), download: $('download'), downloadNote: $('downloadNote'), viewer: $('viewer'), viewerMessage: $('viewerMessage'), wallA: $('wallA'), wallB: $('wallB'), captionA: $('captionA'), captionB: $('captionB'), genes: $('genes'), camNear: $('camNear'), camRig: $('camRig') };
+    const byLetter = (name) => PICTURE_LABELS.map((letter) => $(name + letter));
+    const el = { pickers: byLetter('picker'), picks: byLetter('pick'), files: byLetter('file'), figures: byLetter('figure'), walls: byLetter('wall'), captions: byLetter('caption'), lampCount: $('lampCount'), lampHeight: $('lampHeight'), lampHeightOutput: $('lampHeightOutput'), fit: $('fit'), tries: $('tries'), triesOutput: $('triesOutput'), learn: $('learn'), stop: $('stop'), reset: $('reset'), progress: $('progress'), status: $('status'), stats: $('stats'), rig: $('rig'), download: $('download'), downloadNote: $('downloadNote'), viewer: $('viewer'), viewerMessage: $('viewerMessage'), genes: $('genes'), camNear: $('camNear'), camRig: $('camRig') };
 
     const testPictures = typeof TEST_PICTURES !== 'undefined' ? TEST_PICTURES : [];
     const state = {
-      pictures: [{ id: DEFAULT_PICTURE_IDS[0], name: '', mask: null, custom: null }, { id: DEFAULT_PICTURE_IDS[1], name: '', mask: null, custom: null }],
-      fit: DEFAULT_FIT, vector: SculptureLab.startVector(), problem: null, detail: null, search: null, running: false, runToken: 0, viewer: null, viewerReady: false,
+      pictures: DEFAULT_PICTURE_IDS.map((id) => ({ id, custom: null })), lampCount: LAMP_COUNTS[0],
+      fit: DEFAULT_FIT, vector: [], problem: null, search: null, object: null, running: false, runToken: 0, buildToken: 0, isBuilding: false, viewer: null, viewerReady: false,
     };
     const maskCache = new Map();
     const maskFor = (id) => { if (!maskCache.has(id)) maskCache.set(id, maskFromTestPicture(testPictures.find((p) => p.id === id))); return maskCache.get(id); };
@@ -216,10 +218,15 @@
       state.pictures[index].id = select.value;   // 'custom' keeps the picture the person loaded
       problemChanged(true);
     }
-    el.pickA.addEventListener('change', () => pickPicture(0, el.pickA));
-    el.pickB.addEventListener('change', () => pickPicture(1, el.pickB));
+    el.picks.forEach((select, index) => select.addEventListener('change', () => pickPicture(index, select)));
+    el.lampCount.addEventListener('change', () => { state.lampCount = Number(el.lampCount.value); showLampCount(); problemChanged(true); });
+    function showLampCount() { for (const list of [el.pickers, el.figures]) list.forEach((element, index) => { element.hidden = index >= state.lampCount; }); }
+    const showLampHeight = () => { el.lampHeightOutput.textContent = `${el.lampHeight.value} mm`; };
+    el.lampHeight.addEventListener('input', showLampHeight);
+    el.lampHeight.addEventListener('change', () => problemChanged(false));
     el.fit.addEventListener('change', () => { state.fit = el.fit.value; problemChanged(true); });
-    for (const [index, input, select] of [[0, el.fileA, el.pickA], [1, el.fileB, el.pickB]]) {
+    for (const [index, input] of el.files.entries()) {
+      const select = el.picks[index];
       input.addEventListener('change', async () => {
         const file = input.files && input.files[0]; if (!file) return;
         try {
@@ -232,18 +239,23 @@
     }
 
     /* ----- gene sliders ----- */
-    const geneInputs = GENES.map((gene, index) => {
-      const wrapper = document.createElement('label'); wrapper.className = 'lab-gene';
-      wrapper.innerHTML = `<span>${escapeHtml(gene.label)}<output></output></span><input type="range" min="${gene.min}" max="${gene.max}" step="${gene.step}" aria-label="${escapeHtml(gene.label)}">`;
-      const input = wrapper.querySelector('input'), output = wrapper.querySelector('output');
-      input.addEventListener('input', () => { state.touched = true; state.vector[index] = Number(input.value); showGeneValue(index); scheduleRefresh(); });
-      el.genes.appendChild(wrapper);
-      return { input, output, gene };
-    });
+    let geneInputs = [];
+    function buildGeneSliders() {
+      el.genes.innerHTML = '';
+      geneInputs = state.problem.genes.map((gene, index) => {
+        const wrapper = document.createElement('label'); wrapper.className = 'lab-gene';
+        wrapper.innerHTML = `<span>${escapeHtml(gene.label)}<output></output></span><input type="range" min="${gene.min}" max="${gene.max}" step="${gene.step}" aria-label="${escapeHtml(gene.label)}">`;
+        const input = wrapper.querySelector('input'), output = wrapper.querySelector('output');
+        input.addEventListener('input', () => { state.vector[index] = Number(input.value); showGeneValue(index); scheduleRefresh(); });
+        el.genes.appendChild(wrapper);
+        return { input, output, gene };
+      });
+      syncGenes();
+    }
     function showGeneValue(index) { const { input, output, gene } = geneInputs[index]; input.value = state.vector[index]; output.textContent = `${gene.step < 1 ? state.vector[index].toFixed(2) : Math.round(state.vector[index])}${gene.unit}`; }
     function syncGenes() { geneInputs.forEach((_, index) => showGeneValue(index)); }
     function setControlsEnabled(enabled) {
-      for (const control of [el.pickA, el.pickB, el.fit, el.tries, el.reset, el.fileA, el.fileB, ...geneInputs.map((g) => g.input)]) control.disabled = !enabled;
+      for (const control of [...el.picks, ...el.files, el.lampCount, el.lampHeight, el.fit, el.tries, el.reset, ...geneInputs.map((g) => g.input)]) control.disabled = !enabled;
       el.learn.disabled = !enabled; el.stop.disabled = enabled;
     }
 
@@ -257,89 +269,89 @@
       }
       context.putImageData(image, 0, 0);
     }
-    function objectExtent(detail) {
-      const { grid, held } = detail; let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9, maxZ = 0;
-      for (let iz = 0; iz < grid.cellsZ; iz++) for (let iy = 0; iy < grid.cellsXY; iy++) for (let ix = 0; ix < grid.cellsXY; ix++) if (held[SculptureLab.voxelIndex(grid, ix, iy, iz)]) { minX = Math.min(minX, ix); maxX = Math.max(maxX, ix + 1); minY = Math.min(minY, iy); maxY = Math.max(maxY, iy + 1); maxZ = Math.max(maxZ, iz + 1); }
-      return maxZ ? { width: (maxX - minX) * grid.voxelMm, depth: (maxY - minY) * grid.voxelMm, height: maxZ * grid.voxelMm } : null;
-    }
-    function showDetail(detail) {
-      state.detail = detail;
-      if (detail.clipped) { setStatus('This setting would cut a picture off at the edge, so there is no object. Move the sliders back or press "Start over".', true); return; }
-      drawWall(el.wallA, detail.placed[0], detail.walls[0].heldShadow); drawWall(el.wallB, detail.placed[1], detail.walls[1].heldShadow);
-      el.captionA.textContent = `Lamp A: ${pictureName(0)}, ${formatPercent(detail.walls[0].held.match)} match`;
-      el.captionB.textContent = `Lamp B: ${pictureName(1)}, ${formatPercent(detail.walls[1].held.match)} match`;
-      const extent = objectExtent(detail), triangles = SculptureLab.voxelSurface(detail.grid, detail.held);
-      detail.triangles = triangles;
+    function showObject(object) {
+      state.object = object;
+      if (object.clipped) { el.download.disabled = true; setStatus('This setting would cut a picture off at the edge, so there is no object. Move the sliders back or press "Start over".', true); return; }
+      object.walls.forEach((wall, index) => {
+        drawWall(el.walls[index], object.placed[index], wall.shadow);
+        el.captions[index].textContent = `Lamp ${PICTURE_LABELS[index]}: ${pictureName(index)}, ${formatPercent(wall.match)} match`;
+      });
       const facts = [
-        ['Worst of the two shadows', formatPercent(detail.worstHeld), detail.worstHeld < 0.7],
-        ['Pieces', String(detail.pieceCount), detail.pieceCount > 3],
-        ['Parts touching the table', formatPercent(detail.supportedShare), detail.supportedShare < 0.6],
-        ['Object size', extent ? `${Math.round(extent.width)} × ${Math.round(extent.depth)} × ${Math.round(extent.height)} mm` : 'empty', !extent],
-        ['Triangles', triangles.length ? String(triangles.length / 9) : '0', false],
+        ['Worst of the shadows', formatPercent(object.worst), object.worst < 0.7],
+        ['Struts for loose parts', String(object.strutCount), false],
+        ['Loose parts left out', String(object.droppedCount), false],
+        ['Object size', object.size.map((side) => Math.round(side)).join(' × ') + ' mm', false],
+        ['Triangles', String(object.triangles.length / 9), false],
       ];
       el.stats.innerHTML = facts.map(([label, value, bad]) => `<div><dt>${escapeHtml(label)}</dt><dd${bad ? ' class="bad"' : ''}>${escapeHtml(value)}</dd></div>`).join('');
-      el.rig.innerHTML = detail.lamps.map((lamp) => `<b>Lamp ${lamp.picture}</b>: ${Math.round(lamp.lightDistanceMm)} mm from the object at ${Math.round(lamp.azimuthDeg)}°, wall ${Math.round(lamp.wallDistanceMm)} mm behind it.`).join('<br>');
-      el.download.disabled = !triangles.length;
-      el.downloadNote.textContent = triangles.length ? 'The STL holds only the parts that touch the table. Blocks are 2 mm; the surface is stepped, not smoothed.' : '';
+      el.rig.innerHTML = object.lamps.map((lamp) => `<b>Lamp ${lamp.picture}</b>: ${Math.round(lamp.lightDistanceMm)} mm from the object at ${Math.round(lamp.azimuthDeg)}°, wall ${Math.round(lamp.wallDistanceMm)} mm behind it.`).join('<br>');
+      el.download.disabled = false;
+      el.downloadNote.textContent = 'The STL is one piece with a smooth surface. Notches in the rim of the plate point to the lamps: one for lamp A, two for lamp B' + (state.lampCount > 2 ? ', three for lamp C.' : '.');
       updateViewer();
     }
-    function updateViewer() {
-      const detail = state.detail; if (!detail || detail.clipped || !state.viewer) return;
-      state.viewer.update(detail.triangles, detail.lamps, detail.views, [el.wallA, el.wallB], detail.config);
-    }
+    function updateViewer() { if (state.viewer && state.object && !state.object.clipped) state.viewer.update(state.object, el.walls); }
 
     /* ----- computing ----- */
     function rebuildProblem() {
-      const masks = state.pictures.map((picture, index) => (picture.id === 'custom' && picture.custom ? picture.custom.mask : maskFor(picture.id)));
-      state.problem = SculptureLab.makeProblem(masks, state.fit);
+      const masks = state.pictures.slice(0, state.lampCount).map((picture) => (picture.id === 'custom' && picture.custom ? picture.custom.mask : maskFor(picture.id)));
+      state.problem = SculptureLab.makeProblem(masks, state.fit, { lampHeightMm: Number(el.lampHeight.value) });
     }
-    function refreshNow() { if (!state.problem) rebuildProblem(); showDetail(SculptureLab.evaluate(state.vector, state.problem, true)); }
+    /** Builds and shows the object of the current numbers, in short slices. A newer call replaces an older one, which then resolves with null. */
+    async function refreshNow() {
+      const token = ++state.buildToken; state.isBuilding = true;
+      const object = await SlicedRun.runInSlices(SculptureLab.buildObject(state.vector.slice(), state.problem), { isCancelled: () => token !== state.buildToken });
+      if (token !== state.buildToken) return null;
+      state.isBuilding = false; showObject(object);
+      return object;
+    }
     let refreshTimer = null;
     function scheduleRefresh() { clearTimeout(refreshTimer); refreshTimer = setTimeout(() => { if (!state.running) refreshNow(); }, GENE_DEBOUNCE_MS); }
     function problemChanged(resetGenome) {
       if (state.running) return;
-      state.touched = true;
-      state.problem = null;
-      if (resetGenome) state.vector = SculptureLab.startVector();
-      syncGenes(); setStatus(''); refreshNow();
-      setStatus('Pictures changed. Press "Find lamp positions" to search.');
+      rebuildProblem();
+      if (resetGenome) state.vector = SculptureLab.startVector(state.problem.genes);
+      buildGeneSliders(); refreshNow();
+      setStatus('Changed. Press "Find lamp positions" to search.');
     }
 
-    function finishSearch(message) {
+    /** Shows the best numbers found; `describe(object)` gives the closing words once the object is built. */
+    async function finishSearch(describe) {
+      syncGenes();
+      const object = await refreshNow();
       state.running = false; setControlsEnabled(true); el.progress.hidden = true;
-      syncGenes(); refreshNow(); setStatus(message);
+      if (object && !object.clipped) setStatus(describe(object));
     }
-    function learn(total = Number(el.tries.value)) {
+    /** The search as a sliced calculation: one try per step. */
+    function* searchSteps(search, total) { let current = search.state(); while (current.tries < total) { current = search.step(1); yield current; } }
+    async function learn(total = Number(el.tries.value)) {
       if (state.running) return;
-      rebuildProblem();
-      state.search = SculptureLab.createSearch(state.problem, { startVector: state.vector, seed: Math.floor(Math.random() * 1e9) });
+      const search = state.search = SculptureLab.createSearch(state.problem, { startVector: state.vector, seed: Math.floor(Math.random() * 1e9) });
       state.running = true; const token = ++state.runToken; setControlsEnabled(false);
       el.progress.hidden = false; el.progress.max = total; el.progress.value = 0;
-      const startedAt = performance.now(); let lastRedraw = 0;
-      const tick = () => {
-        if (token !== state.runToken) return;
-        const sliceStart = performance.now(); let current = state.search.state();
-        while (current.tries < total && performance.now() - sliceStart < TIME_SLICE_MS) current = state.search.step(1);
+      const startedAt = performance.now(); let lastBuild = startedAt;
+      const showProgress = (current) => {
         el.progress.value = current.tries; state.vector = current.best;
-        setStatus(`Searching… try ${current.tries} of ${total}, best worst-shadow match ${formatPercent(current.bestResult.worstHeld)}`);
-        if (performance.now() - lastRedraw > REDRAW_INTERVAL_MS) { lastRedraw = performance.now(); syncGenes(); showDetail(SculptureLab.evaluate(state.vector, state.problem, true)); }
-        if (current.tries >= total) finishSearch(`Done in ${Math.round((performance.now() - startedAt) / 1000)} s (simulation only). Worst shadow matches ${formatPercent(current.bestResult.worstHeld)}; press the button again to keep improving.`);
-        else setTimeout(tick, 0);
+        setStatus(`Searching… try ${current.tries} of ${total}, best worst-shadow match about ${formatPercent(current.bestResult.worstHeld)}`);
+        if (!state.isBuilding && performance.now() - lastBuild > REBUILD_INTERVAL_MS) { lastBuild = performance.now(); syncGenes(); refreshNow(); }
       };
-      setTimeout(tick, 0);
+      await SlicedRun.runInSlices(searchSteps(search, total), { isCancelled: () => token !== state.runToken, onProgress: showProgress });
+      if (token !== state.runToken) return;   // "Stop" shows the result itself
+      state.vector = search.state().best;
+      const seconds = Math.round((performance.now() - startedAt) / 1000);
+      await finishSearch((object) => `Done in ${seconds} s (simulation only). Worst shadow matches ${formatPercent(object.worst)}; press the button again to keep improving.`);
     }
-    el.tries.addEventListener('input', () => { state.touched = true; });
+    el.tries.addEventListener('input', () => { });
     el.learn.addEventListener('click', () => learn());
-    el.stop.addEventListener('click', () => { if (!state.running) return; state.runToken++; finishSearch('Stopped. The best setting found so far is shown.'); });
-    el.reset.addEventListener('click', () => { if (state.running) return; state.vector = SculptureLab.startVector(); syncGenes(); refreshNow(); setStatus('Back to the starting lamp positions.'); });
+    el.stop.addEventListener('click', () => { if (!state.running) return; state.runToken++; el.stop.disabled = true; finishSearch(() => 'Stopped. The best setting found so far is shown.'); });
+    el.reset.addEventListener('click', () => { if (state.running) return; state.vector = SculptureLab.startVector(state.problem.genes); syncGenes(); refreshNow(); setStatus('Back to the starting lamp positions.'); });
 
     el.download.addEventListener('click', async () => {
-      const detail = state.detail; if (!detail || !detail.triangles || !detail.triangles.length) return;
+      const object = state.object; if (!object || object.clipped) return;
       try {
-        const stl = SculptureLab.binaryStl(detail.triangles), readme = SculptureLab.describeRig(detail.lamps, detail);
+        const stl = SculptureLab.binaryStl(object.triangles), readme = SculptureLab.describeRig(object);
         let blob, filename;
-        if (typeof JSZip !== 'undefined') { const zip = new JSZip(); zip.file('sculpture.stl', stl); zip.file('lamp-positions.txt', readme); blob = await zip.generateAsync({ type: 'blob' }); filename = 'sculpture-two-lamps.zip'; }
-        else { blob = new Blob([stl], { type: 'model/stl' }); filename = 'sculpture-two-lamps.stl'; }
+        if (typeof JSZip !== 'undefined') { const zip = new JSZip(); zip.file('sculpture.stl', stl); zip.file('lamp-positions.txt', readme); blob = await zip.generateAsync({ type: 'blob' }); filename = 'sculpture.zip'; }
+        else { blob = new Blob([stl], { type: 'model/stl' }); filename = 'sculpture.stl'; }
         const how = await saveFile(filename, blob);
         setStatus(how === 'saved' ? 'Saved.' : 'Download started.');
       } catch (error) { setStatus(`Could not save the file: ${error.message}`, true); }
@@ -347,12 +359,19 @@
     el.camNear.addEventListener('click', () => state.viewer && state.viewer.showWholeRig(false));
     el.camRig.addEventListener('click', () => state.viewer && state.viewer.showWholeRig(true));
 
-    /* ----- start: fill pickers, draw once, set up the 3D view when the card comes near the screen ----- */
+    /* ----- start: fill the pickers; the 3D view and a first search wait until the card comes near the screen ----- */
     if (!testPictures.length) { setStatus('The built-in test pictures are missing, so only your own pictures can be used.', true); }
-    fillPicker(el.pickA, 0); fillPicker(el.pickB, 1); syncGenes();
-    const firstDraw = () => { try { refreshNow(); setStatus('Press "Find lamp positions" to let the learner search.'); } catch (error) { console.error('Sculpture lab', error); setStatus('The lab could not start: ' + error.message, true); } };
-    setTimeout(firstDraw, FIRST_DRAW_DELAY_MS);
-    const startViewer = () => { if (state.viewerReady) return; state.viewerReady = true; if (!state.running && !state.touched) learn(FIRST_SEARCH_TRIES); state.viewer = createViewer(el.viewer, el.viewerMessage); if (state.viewer) { state.viewer.resize(); state.viewer.resetCamera(); updateViewer(); } };
+    el.picks.forEach(fillPicker); showLampCount(); showLampHeight();
+    // The card is hidden until its tab opens, so nothing is calculated before it comes near the screen.
+    const startViewer = () => {
+      if (state.viewerReady) return; state.viewerReady = true;
+      try {
+        state.viewer = createViewer(el.viewer, el.viewerMessage);
+        if (state.viewer) { state.viewer.resize(); state.viewer.resetCamera(); }
+        rebuildProblem(); state.vector = SculptureLab.startVector(state.problem.genes); buildGeneSliders(); refreshNow();
+        learn(FIRST_SEARCH_TRIES);
+      } catch (error) { console.error('Sculpture lab', error); setStatus('The lab could not start: ' + error.message, true); }
+    };
     if (typeof IntersectionObserver !== 'undefined') { const observer = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) { observer.disconnect(); startViewer(); } }, { rootMargin: '300px' }); observer.observe(section); } else startViewer();
 
     window.sculptureLab = { state, refreshNow, learn, startViewer };

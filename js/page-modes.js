@@ -13,7 +13,7 @@
     { id: 'photo', label: 'Photo', hint: 'A photo or drawing becomes a shadow', cardId: 'guided-flow' },
     { id: 'hidden-shape', label: 'Hidden shape', hint: 'One picture with the lamp off, another with it on', cardId: 'hiddenShapes' },
     { id: 'name-in-face', label: 'Name in a face', hint: 'Blocks spell a name, the shadow is a face', cardId: 'nameFaceBuilder' },
-    { id: 'sculpture', label: 'Sculpture lab', hint: 'Two lamps, two shadows, one object', cardId: 'sculptureLab' },
+    { id: 'sculpture', label: 'Sculpture lab', hint: 'Two or three lamps, one object', cardId: 'sculptureLab' },
   ];
   const tabs = document.getElementById('modeTabs');
 

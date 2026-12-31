@@ -1,6 +1,6 @@
 /* Sculpture lab card: two lamps, one object. Uses the page's colour variables; everything is scoped to .sculpture-lab. */
 .sculpture-lab .lab-layout{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px;align-items:start}
-.sculpture-lab .lab-pickers{display:grid;gap:10px}
+.sculpture-lab .lab-pickers{display:grid;gap:10px;margin-top:10px}
 .sculpture-lab .lab-picker{display:grid;gap:6px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
 .sculpture-lab .lab-picker strong{font:600 15px Archivo,Inter,sans-serif}
 .sculpture-lab .lab-picker-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -17,7 +17,7 @@
 .sculpture-lab .lab-viewer-message{position:absolute;inset:0;display:grid;place-items:center;color:#bdbab3;font-size:14px;padding:16px;text-align:center}
 .sculpture-lab .lab-viewer-tools{position:absolute;left:8px;bottom:8px;display:flex;gap:6px}
 .sculpture-lab .lab-viewer-tools button{background:#30333a;color:#ece9e3;border:0;border-radius:8px;padding:6px 10px;min-height:34px;font:600 13px Inter,sans-serif;cursor:pointer}
-.sculpture-lab .lab-walls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sculpture-lab .lab-walls{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
 .sculpture-lab .lab-wall{margin:0;display:grid;gap:4px}
 .sculpture-lab .lab-wall canvas{width:100%;height:auto;aspect-ratio:4/3;image-rendering:pixelated;border-radius:8px;border:1px solid var(--line);background:var(--plaster)}
 .sculpture-lab .lab-wall figcaption{font-size:13px;color:var(--muted)}
@@ -30,3 +30,4 @@
 .sculpture-lab .lab-gene input{width:100%;min-height:32px;accent-color:var(--accent)}
 .sculpture-lab details.builder{margin-top:12px}
 .sculpture-lab .lab-viewer-message[hidden]{display:none}
+.sculpture-lab .lab-picker[hidden],.sculpture-lab .lab-wall[hidden]{display:none}
