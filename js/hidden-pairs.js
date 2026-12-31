@@ -19,6 +19,9 @@ const PAIR_BASE_SETTINGS = {
   ledDistanceMm: 150, maxBlockHeightMm: 120, lampKeepOutRadiusMm: 20, layoutRandomness: 0.6, includeGroundPlate: true,
 };
 
+/** For looks made of thin strokes, such as letters: the blocks fill the strokes nearly completely and stay inside them, instead of a loose halftone. */
+const FILLED_STROKES_SETTINGS = { lookDensityPercent: 95, lookStrength: 5, lookCellMm: 3 };
+
 /** Outline of the example face profile, clockwise from the top of the head (design pixels). The bottom corners lie below the picture, so the shoulders run off its edge. */
 const FACE_PROFILE_POINTS = [
   [520, 60], [640, 90], [720, 170], [745, 250], [748, 300], [762, 336], [806, 392], [792, 410], [752, 418],
@@ -87,10 +90,17 @@ const LOOK_DRAWINGS = {
     for (const side of [-1, 1]) { context.beginPath(); context.ellipse(PAIR_CENTRE_X + side * 105, 412, 12, 38, 0, 0, 2 * Math.PI); context.fill(); }
     context.fillStyle = PAPER; context.beginPath(); context.moveTo(PAIR_CENTRE_X - 32, 490); context.lineTo(PAIR_CENTRE_X + 32, 490); context.lineTo(PAIR_CENTRE_X, 530); context.closePath(); context.fill();
   },
+  /** Drawn as shapes, not with a font: every device then gets the same stroke thickness and the same gaps between the letters. */
   loveText(context) {
-    context.fillStyle = INK; context.textAlign = 'center'; context.textBaseline = 'middle';
-    context.font = '900 230px Arial Black, Impact, Arial, sans-serif';
-    context.fillText('LOVE', PAIR_CENTRE_X, 340, 620);
+    const topY = 243, bottomY = 405, stroke = 36;
+    context.fillStyle = INK; context.strokeStyle = INK; context.lineWidth = stroke;
+    context.fillRect(302, topY, stroke, bottomY - topY); context.fillRect(302, bottomY - stroke, 120, stroke);
+    context.beginPath(); context.ellipse(518, (topY + bottomY) / 2, 80 - stroke / 2, (bottomY - topY - stroke) / 2, 0, 0, 2 * Math.PI); context.stroke();
+    context.beginPath();
+    for (const [x, y] of [[608, topY], [650, topY], [683, 355], [716, topY], [758, topY], [706, bottomY], [660, bottomY]]) context.lineTo(x, y);
+    context.closePath(); context.fill();
+    context.fillRect(778, topY, stroke, bottomY - topY);
+    for (const armY of [topY, 308, bottomY - 32]) context.fillRect(778, armY, 122, 32);
   },
   bird(context) { TEST_PICTURES.find((picture) => picture.id === 'bird').draw(context); },
   yinYang(context) {
@@ -131,7 +141,7 @@ const HIDDEN_PAIRS = [
     shadow: SHADOW_SHAPES.disc, look: LOOK_DRAWINGS.catFace, ledAt: [0.5, 0.875], settings: {} },
   { id: 'heart-love', level: 'Medium', name: 'Heart shadow, the word LOVE',
     description: 'Blocks that spell LOVE throw a heart.',
-    shadow: SHADOW_SHAPES.heart, look: LOOK_DRAWINGS.loveText, ledAt: [0.5, 0.675], settings: { lookCellMm: 7 } },
+    shadow: SHADOW_SHAPES.heart, look: LOOK_DRAWINGS.loveText, ledAt: [0.5, 0.675], settings: FILLED_STROKES_SETTINGS },
   { id: 'disc-yin-yang', level: 'Medium', name: 'Plain disc, yin and yang',
     description: 'Two swirls of blocks, one round shadow.',
     shadow: SHADOW_SHAPES.disc, look: LOOK_DRAWINGS.yinYang, ledAt: [0.5, 0.88], settings: { lampKeepOutRadiusMm: 15 } },
