@@ -45,3 +45,5 @@ main.wrap>.page-step{margin:0 0 16px}
 .guide-steps [aria-current] .ux-step{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 @media(max-width:600px){.guide-steps{justify-content:space-between;gap:0 4px}.guide-steps button{font-size:13px}.guide-steps .ux-step{margin-right:4px}}
 .guide-text{margin:2px 0 10px;font-size:15px}
+
+#compareButton{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
