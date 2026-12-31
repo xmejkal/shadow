@@ -46,6 +46,17 @@ function smoothClosedPath(points, tension = 0.5) {
   return path;
 }
 
+/** Draws `paint` around the point (x, y) of the design canvas, scaled by `scale`. The painted picture has its own centre at (600, 400). */
+function paintScaled(context, x, y, scale, paint) {
+  context.save(); context.translate(x, y); context.scale(scale, scale); context.translate(-PAIR_CENTRE_X, -PAIR_CENTRE_Y);
+  paint(context); context.restore();
+}
+
+/** Fills circles given as [x, y, radius]. */
+function fillCircles(context, circles) {
+  for (const [x, y, radius] of circles) { context.beginPath(); context.arc(x, y, radius, 0, 2 * Math.PI); context.fill(); }
+}
+
 /** Solid black shapes used as shadows. */
 const SHADOW_SHAPES = {
   disc: (context) => { context.fillStyle = INK; context.beginPath(); context.arc(PAIR_CENTRE_X, PAIR_CENTRE_Y, 340, 0, 2 * Math.PI); context.fill(); },
@@ -56,6 +67,18 @@ const SHADOW_SHAPES = {
   roundedSquare: (context) => {
     context.fillStyle = INK; context.beginPath();
     context.roundRect(70, 40, 1060, 720, 110); context.fill();
+  },
+  tree: (context) => {
+    context.fillStyle = INK;
+    context.beginPath(); context.ellipse(PAIR_CENTRE_X, 350, 420, 285, 0, 0, 2 * Math.PI); context.fill();
+    fillCircles(context, [[300, 270, 150], [250, 440, 140], [420, 170, 145], [610, 140, 130], [790, 175, 145], [910, 285, 150], [950, 440, 140], [800, 535, 120], [400, 535, 120]]);
+    context.fill(new Path2D('M540 580 L660 580 L675 720 Q690 765 760 790 L440 790 Q510 765 525 720 Z'));
+  },
+  house: (context) => { context.fillStyle = INK; context.fill(new Path2D('M600 40 L960 340 L890 340 L890 750 L310 750 L310 340 L240 340 Z M760 70 L840 70 L840 250 L760 185 Z')); },
+  cloud: (context) => {
+    context.fillStyle = INK;
+    fillCircles(context, [[330, 470, 190], [530, 310, 220], [770, 340, 210], [900, 490, 170]]);
+    context.fillRect(330, 440, 570, 220);
   },
 };
 
@@ -124,6 +147,25 @@ const LOOK_DRAWINGS = {
     context.beginPath(); context.moveTo(PAIR_CENTRE_X, 400); context.lineTo(PAIR_CENTRE_X + 22, 448); context.lineTo(PAIR_CENTRE_X - 22, 448); context.closePath(); context.fill();
     for (const toothX of [-50, -17, 17, 50]) context.fillRect(PAIR_CENTRE_X + toothX - 4, 490, 8, 100);
   },
+  bicycle(context) {
+    context.fillStyle = INK; context.strokeStyle = INK; context.lineWidth = 34; context.lineCap = 'round'; context.lineJoin = 'round';
+    for (const wheelX of [400, 800]) { context.beginPath(); context.arc(wheelX, 440, 125, 0, 2 * Math.PI); context.stroke(); }
+    context.stroke(new Path2D('M400 440 L510 300 L725 300 L580 440 Z M580 440 L495 260 M800 440 L705 235 L770 220'));
+    context.fill(new Path2D('M432 228 L550 228 Q575 252 545 276 L472 276 Q436 266 432 228 Z'));
+    fillCircles(context, [[580, 440, 42], [400, 440, 28], [800, 440, 28]]);
+  },
+  anchor: (context) => paintScaled(context, PAIR_CENTRE_X, 415, 0.62, () => {
+    context.fillStyle = INK; context.strokeStyle = INK; context.lineWidth = 40;
+    context.beginPath(); context.arc(600, 160, 48, 0, 2 * Math.PI); context.stroke();
+    context.fillRect(570, 210, 60, 410); context.fillRect(465, 265, 270, 56);
+    context.fill(new Path2D('M385 440 L495 485 L455 505 C475 560 525 588 575 590 L625 590 C675 588 725 560 745 505 L705 485 L815 440 L835 560 L800 540 C760 615 690 655 600 660 C510 655 440 615 400 540 L365 560 Z'));
+  }),
+  key(context) {
+    context.fillStyle = INK; context.strokeStyle = INK; context.lineWidth = 42;
+    context.beginPath(); context.arc(455, 530, 72, 0, 2 * Math.PI); context.stroke();
+    context.fillRect(530, 509, 290, 42); context.fillRect(700, 545, 40, 60); context.fillRect(780, 545, 40, 75);
+  },
+  lightning(context) { context.fillStyle = INK; context.fill(new Path2D('M620 180 L760 180 L690 340 L800 340 L540 620 L610 420 L500 420 Z')); },
 };
 
 const HIDDEN_PAIRS = [
@@ -154,6 +196,18 @@ const HIDDEN_PAIRS = [
   { id: 'disc-cat-relief', level: 'Relief', name: 'Full moon shadow, a plump cat',
     description: 'A cat that bulges up from the floor with the lamp off. A round moon with the lamp on.',
     shadow: SHADOW_SHAPES.disc, look: LOOK_DRAWINGS.catFace, ledAt: [0.5, 0.875], settings: { lampOffLookId: LOOK_RELIEF_ID, lookReliefMaxMm: 50 } },
+  { id: 'cloud-lightning', level: 'Easy', name: 'Cloud shadow, a lightning bolt',
+    description: 'A bolt of blocks by day, a storm cloud by lamplight.',
+    shadow: SHADOW_SHAPES.cloud, look: LOOK_DRAWINGS.lightning, ledAt: [0.3, 0.6], settings: FILLED_STROKES_SETTINGS },
+  { id: 'house-key', level: 'Medium', name: 'House shadow, a key',
+    description: 'For a new home: a key on the table, a house when the lamp goes on.',
+    shadow: SHADOW_SHAPES.house, look: LOOK_DRAWINGS.key, ledAt: [0.5, 0.4], settings: FILLED_STROKES_SETTINGS },
+  { id: 'heart-anchor', level: 'Medium', name: 'Heart shadow, an anchor',
+    description: 'An anchor for a sailor, with a heart hidden in its shadow.',
+    shadow: SHADOW_SHAPES.heart, look: LOOK_DRAWINGS.anchor, ledAt: [0.34, 0.32], settings: FILLED_STROKES_SETTINGS },
+  { id: 'tree-bicycle', level: 'Hard', name: 'Tree shadow, a bicycle',
+    description: 'A bicycle leans there by day. At night it grows into a big tree.',
+    shadow: SHADOW_SHAPES.tree, look: LOOK_DRAWINGS.bicycle, ledAt: [0.5, 0.18], settings: { ...FILLED_STROKES_SETTINGS, learningSteps: 30000 } },
   { id: 'heart-skull', level: 'Hard', name: 'Heart shadow, a skull',
     description: 'Sweet on the wall, spooky on the floor.',
     shadow: SHADOW_SHAPES.heart, look: LOOK_DRAWINGS.skull, ledAt: [0.5, 0.8], settings: { learningSteps: 30000, lampKeepOutRadiusMm: 12 } },
