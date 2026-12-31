@@ -8,7 +8,7 @@ const PAIR_THUMBNAIL_WIDTH_PX = 150, PAIR_THUMBNAIL_HEIGHT_PX = 100;
 const LOOK_VIEW_SOLID_RGB = [92, 84, 96];        // the hidden picture's solid parts in the "Hidden look" view
 const LOOK_VIEW_PAPER_RGB = [243, 231, 210];
 
-const hiddenShape = { activePairId: null, lookName: null };
+const hiddenShape = { activePairId: null, lookName: null, narrowing: null };   // narrowing: see restoreBlockSize
 const hiddenShapeElements = {
   gallery: document.getElementById('hiddenPairGallery'), lookFileInput: document.getElementById('lookFileInput'),
   clearButton: document.getElementById('clearLookButton'), note: document.getElementById('lookNote'), lookViewButton: document.getElementById('lookViewButton'),
@@ -58,7 +58,8 @@ function loadHiddenPair(pairId) {
 /** Loads a pair object { id, name, shadow, look, ledAt, settings }: its shadow picture, its hidden look, and settings that suit it. */
 function loadHiddenPairDefinition(pair) {
   hiddenShape.activePairId = pair.id;
-  Object.assign(state.settings, PAIR_BASE_SETTINGS, pair.settings);
+  Object.assign(state.settings, PAIR_BASE_SETTINGS);
+  applyLookSettings(pair.settings, PAIR_BASE_SETTINGS);
   saveSettings();
   setLookTarget(lookTargetFromRaster(rasterizePicture(TEST_PICTURE_WIDTH, TEST_PICTURE_HEIGHT, scaledTestPictureDraw({ draw: pair.look }))), pair.name.split(', ')[1] || pair.name);
   loadPictureDefinition(hiddenPairShadowPicture(pair));
@@ -69,6 +70,24 @@ function loadHiddenPairDefinition(pair) {
   for (const button of hiddenShapeElements.gallery.querySelectorAll('[data-hidden-pair]')) button.setAttribute('aria-pressed', String(button.dataset.hiddenPair === pair.id));
 }
 
+/**
+ * Undoes the narrower blocks that a thin look brought (hiddenShape.narrowing = { normal, narrowed }, both holding pegWidthMm and blockDepthMm).
+ * A size that differs from the narrowed one was set by hand since, so it stays.
+ * shortcut: not saved, so after a page reload a narrowed size counts as the person's own; save it with the settings if that bothers anyone.
+ */
+function restoreBlockSize() {
+  if (!hiddenShape.narrowing) return;
+  const { normal, narrowed } = hiddenShape.narrowing;
+  for (const key of ['pegWidthMm', 'blockDepthMm']) if (state.settings[key] === narrowed[key]) state.settings[key] = normal[key];
+  hiddenShape.narrowing = null;
+}
+
+/** Applies look settings that may narrow the blocks, and remembers the `normal` size for restoreBlockSize. */
+function applyLookSettings(lookSettings, normal) {
+  hiddenShape.narrowing = lookSettings.pegWidthMm ? { normal: { pegWidthMm: normal.pegWidthMm, blockDepthMm: normal.blockDepthMm }, narrowed: lookSettings } : null;
+  Object.assign(state.settings, lookSettings);
+}
+
 /** Makes a black-on-white canvas the hidden look and switches the look mode on. */
 function applyLookCanvas(canvas, lookName) {
   const raster = rasterizePicture(canvas.width, canvas.height, (context, canvasWidth, canvasHeight) => context.drawImage(canvas, 0, 0, canvasWidth, canvasHeight));
@@ -76,7 +95,8 @@ function applyLookCanvas(canvas, lookName) {
   state.settings.lampOffLookId = LOOK_TOP_VIEW_DOTS_ID;
   const strokeMm = estimateStrokeThicknessMm(canvasDrawFunction(canvas), state.settings.wallImageWidthMm);
   const { lookDensityPercent, lookStrength, lookCellMm } = PAIR_BASE_SETTINGS;   // a bold look after a thin one goes back to the normal fill
-  Object.assign(state.settings, { lookDensityPercent, lookStrength, lookCellMm }, settingsForThinStrokes(strokeMm, state.settings));
+  restoreBlockSize();
+  applyLookSettings({ lookDensityPercent, lookStrength, lookCellMm, ...settingsForThinStrokes(strokeMm, state.settings) }, state.settings);
   setLookTarget(lookTargetFromRaster(raster), lookName);
   saveSettings(); renderSettingsForm(); renderSliders();
   setStatus(`Hidden look loaded: ${lookName}. Dark parts of it become blocks; it only shows inside the dark part of the shadow picture.`);
@@ -109,6 +129,7 @@ function loadLookImageFile(file) {
 function clearHiddenLook() {
   hiddenShape.activePairId = null;
   state.settings.lampOffLookId = LOOK_NONE_ID;
+  restoreBlockSize();
   setLookTarget(null, null);
   saveSettings(); renderSettingsForm(); renderSliders();
   for (const button of hiddenShapeElements.gallery.querySelectorAll('[data-hidden-pair]')) button.setAttribute('aria-pressed', 'false');
