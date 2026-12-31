@@ -62,4 +62,4 @@ async function saveViews(page, name, views = ['shadow', 'look', 'daylight', 'day
   await page.evaluate(() => { daylightView.isTilted = false; });
 }
 
-module.exports = { openPage, waitForLayout, readScores, pct, saveViews, writeDataUrl, SHOTS_DIR, RESULT_TIMEOUT_MS };
+module.exports = { routeLibrariesLocally, openPage, waitForLayout, readScores, pct, saveViews, writeDataUrl, SHOTS_DIR, RESULT_TIMEOUT_MS };

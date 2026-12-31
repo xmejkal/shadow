@@ -23,6 +23,7 @@ const describe = ({ blocks, shadow, look }) => `blocks ${blocks}, shadow ${pct(s
   await page.waitForTimeout(2500);
   let failures = 0;
 
+  await page.click('[data-mode-id="name-in-face"]');
   for (const name of NAMES) {
     await page.fill('#nameFaceName', name);
     await page.waitForTimeout(2500);
@@ -39,6 +40,7 @@ const describe = ({ blocks, shadow, look }) => `blocks ${blocks}, shadow ${pct(s
   }
 
   if (process.env.SHADOW_ART_SKIP_PROMPT) { await browser.close(); process.exit(failures ? 1 : 0); }
+  await page.click('[data-mode-id="hidden-shape"]');
   await page.fill('#promptLook', 'a cat'); await page.fill('#promptShadow', 'a full moon');
   await page.waitForFunction(() => !document.getElementById('promptMakeButton').disabled, null, { timeout: 15000 });
   await page.click('#promptMakeButton');

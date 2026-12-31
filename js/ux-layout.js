@@ -6,6 +6,7 @@
  * Other modules use:
  *   UX.onDesign(listener)      called with (design, isFullResult) after every plan the app renders
  *   UX.panel(id, title)        returns the container for a card, creating it in the effect panel
+ *   UX.setFoldedNote(id, text) the one-line summary shown in the card's title row
  *   UX.applySettingsPatch(patch, statusMessage)   change settings the way a preset does
  */
 (function () {
@@ -16,12 +17,14 @@
   const DOCK_OFFSET_GAP_PX = 8;
   /** Page sections that belong to the old, fully manual screen. They move behind "Advanced settings". */
   const ADVANCED_SELECTORS = ['.main', 'section[aria-label="Suggested versions"]', 'details[aria-label="Try settings on all test pictures"]', 'details[aria-label="Self-learning"]', 'section[aria-label="Result summary"]'];
-  const BELOW_SELECTOR = '.below';
+  /** Cards that share this <details> name fold each other: the browser keeps only one of them open. */
+  const PAGE_STEP_GROUP = 'page-step';
 
   const designListeners = [];
   const UX = window.UX = {
     onDesign(listener) { designListeners.push(listener); },
     panel,
+    setFoldedNote,
     applySettingsPatch,
     isAdvancedOpen: () => document.body.classList.contains('show-advanced'),
   };
@@ -40,14 +43,17 @@
   function panel(id, title, lede) {
     const existing = document.getElementById(id);
     if (existing) return existing;
-    const card = document.createElement('section');
-    card.className = 'ux-card';
+    const card = document.createElement('details');
+    card.className = 'ux-card page-step';
     card.id = id;
-    card.setAttribute('aria-labelledby', `${id}-title`);
-    card.innerHTML = `<h2 id="${id}-title">${title}</h2>${lede ? `<p class="lede">${lede}</p>` : ''}<div class="ux-body"></div>`;
+    card.name = PAGE_STEP_GROUP;
+    card.innerHTML = `<summary><h2 id="${id}-title">${title}</h2><span class="step-note"></span></summary>${lede ? `<p class="lede">${lede}</p>` : ''}<div class="ux-body"></div>`;
     getEffectPanel().appendChild(card);
     return card.querySelector('.ux-body');
   }
+
+  /** The short line next to a card's title that says how things stand while the card is folded. */
+  function setFoldedNote(id, text) { document.querySelector(`#${id} .step-note`).textContent = text; }
 
   /** Changes settings the same way applyPreset does, so undo, the sliders and the preview all follow. */
   function applySettingsPatch(patch, statusMessage) {
@@ -64,10 +70,6 @@
   /* ---------- Advanced fold ---------- */
   function foldOldControls() {
     for (const selector of ADVANCED_SELECTORS) for (const element of document.querySelectorAll(selector)) element.classList.add('adv-only');
-    const below = document.querySelector(BELOW_SELECTOR);
-    if (below) getEffectPanel().after(below);
-    const hiddenShapes = document.getElementById('hiddenShapes');          // the hidden-shape mode keeps its own card, right under the object
-    if (hiddenShapes && below) below.after(hiddenShapes);
     const toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.className = 'btn advanced-toggle';
@@ -77,8 +79,9 @@
       const open = document.body.classList.toggle('show-advanced');
       toggle.setAttribute('aria-expanded', String(open));
       toggle.lastElementChild.textContent = open ? '▴' : '▾';
+      runWaitingWork();
     });
-    (document.getElementById('hiddenShapes') || below || getEffectPanel()).after(toggle);
+    getEffectPanel().after(toggle);
     UX.advancedToggle = toggle;
   }
 

@@ -165,7 +165,7 @@
     clearTimeout(lampSpot.autoTimer);
     lampSpot.autoTimer = setTimeout(() => {
       if (lampSpot.isSearching) { scheduleAutoSearch(); return; }
-      searchBestSpot();
+      whenShown('#canvasFrame', searchBestSpot);
     }, AUTO_SEARCH_DELAY_MS);
   }
 

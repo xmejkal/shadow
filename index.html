@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="css/picture-prep.css">
 <link rel="stylesheet" href="css/lamp-spot.css">
 <link rel="stylesheet" href="css/sculpture-lab.css">
+<link rel="stylesheet" href="css/page-modes.css">
 <style>
 /* VOICE: a calm workshop tool, precise and quiet; the lamp light is the only warmth.
    IDEA: a plaster wall in a dark room, lit by one small LED — the wall IS the canvas you click on.
@@ -61,7 +62,7 @@ header p{margin:8px 0 0;color:var(--muted);max-width:70ch}
 .builder{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
 .builder summary{font:600 15px Archivo,Inter,sans-serif;cursor:pointer;min-height:32px}
 .builder-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin:10px 0}
-.builder label{display:grid;gap:4px;font-size:14px}
+.builder label:not(.check){display:grid;gap:4px;font-size:14px}
 .builder input[type=text]{width:100%;font:16px Inter,sans-serif;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
 .builder input[type=range]{width:100%;min-height:36px;accent-color:var(--accent)}
 .builder-previews{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
@@ -217,10 +218,11 @@ code{font-size:14px;overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
-<body>
+<body data-mode="photo">
 <header class="band wrap">
   <h1>Shadow art maker</h1>
-  <p>Load a black-and-white picture, click where the light sits, and get printable shapes that throw that picture onto the wall or the ground around the lamp. Pick an engine: a cut-out tube, or blocks standing around the lamp.</p>
+  <p>Turn a picture into shapes you can print or cut that throw it as a shadow around a small lamp.</p>
+  <nav class="mode-tabs" id="modeTabs" aria-label="What do you want to make?"></nav>
 </header>
 
 <main class="band wrap" style="padding-top:12px">
@@ -252,12 +254,14 @@ code{font-size:14px;overflow-wrap:anywhere}
           <button type="button" id="toolbarDownloadButton" title="Download the STL and files" aria-label="Download STL" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>STL</span></button>
         </div>
         <div class="legend" id="wallLegend"></div>
+        <p class="status" id="status" role="status"></p>
     </div>
   </div>
 
-  <section class="card guided" id="guided-flow" aria-labelledby="guided-title">
-    <h2 id="guided-title">From a photo to shadow art</h2>
-    <p class="note" style="margin-top:0">Five steps, top to bottom. Every tool is still available further down.</p>
+  <details class="card guided page-step" id="guided-flow" name="page-step" open>
+    <summary><h2 id="guided-title">From a photo to shadow art</h2></summary>
+    <p class="note" style="margin-top:0">Five steps, top to bottom. Every single setting is under "Advanced settings".</p>
+    <p class="note" id="lookStillOn" hidden>A hidden look is still on, so the blocks also draw a second picture. <button type="button" class="link-button" id="lookStillOnRemove">Remove it</button></p>
     <ol class="guided-steps">
       <li class="guided-step">
         <h3><span class="guided-number" aria-hidden="true">1</span>Take or choose a photo</h3>
@@ -289,7 +293,7 @@ code{font-size:14px;overflow-wrap:anywhere}
       </li>
       <li class="guided-step">
         <h3><span class="guided-number" aria-hidden="true">4</span>Search deeper for this picture</h3>
-        <p class="note" style="margin-top:0">For a quick tune, use the five dials under the picture first. This step tries many more setups (20 to 60 seconds) and offers a few different results. Click on the big picture to place the lamp first; the search uses that spot.</p>
+        <p class="note" style="margin-top:0">For a quick tune, use the five dials in "Shape the result" first. This step tries many more setups (20 to 60 seconds) and offers a few different results. Click on the big picture to place the lamp first; the search uses that spot.</p>
         <div class="mode-switch" id="guided-effort" role="group" aria-label="How long to search"></div>
         <div class="btns" style="margin-top:10px"><button type="button" class="btn primary" id="guided-learnButton">Search deeper</button><button type="button" class="btn" id="guided-stopButton" disabled>Stop</button></div>
         <progress id="guided-progressBar" class="guided-progress" max="1" value="0" hidden aria-label="Search progress"></progress>
@@ -299,10 +303,45 @@ code{font-size:14px;overflow-wrap:anywhere}
         <h3><span class="guided-number" aria-hidden="true">5</span>Pick one, name it, keep it</h3>
         <div class="guided-results" id="guided-results"></div>
         <div class="btns" id="guided-resultActions" hidden><button type="button" class="btn" id="guided-improveButton">Keep improving these</button><button type="button" class="btn" id="guided-exportButton" hidden>Export saved setups</button></div>
-        <p class="note">The best result is saved automatically. Saved setups stay in this browser only; open "Saved setups" further down to load them again or export them.</p>
+        <p class="note">The best result is saved automatically. Saved setups stay in this browser only; open "Advanced settings", then "Saved setups", to load them again or export them.</p>
       </li>
     </ol>
-  </section>
+  </details>
+
+  <details class="card page-step" id="hiddenShapes" name="page-step">
+    <summary><h2>Hidden shapes: two pictures in one object</h2></summary>
+    <p class="note" style="margin:0 0 12px">With the lamp off the blocks look like one picture. Switch the lamp on and their shadow is a different one. Pick a pair, wait a few seconds while it learns, then flip between "Simulated shadow" (lamp on) and "Lamp off" above. "Shadow" is how well the shadow matches, "Look" is how well the blocks draw the hidden picture. The hidden picture can only appear inside the dark part of the shadow.</p>
+    <div class="presets" id="hiddenPairGallery"></div>
+    <div class="btns" style="margin-top:12px;align-items:center"><label class="btn file">Use my own picture as the hidden look<input type="file" id="lookFileInput" accept="image/*,.svg"></label><button type="button" class="btn" id="clearLookButton">Remove the hidden look</button><span class="note" id="lookNote" style="margin:0"></span></div>
+    <details class="builder" id="promptBuilder" open>
+      <summary>Describe both pictures and let Claude draw them</summary>
+      <p class="note" style="margin:6px 0 0">Type what the blocks should look like with the lamp off and what the shadow should show. Claude draws two bold silhouettes; the hidden one is trimmed to fit inside the shadow. Simple shapes work best (an animal, a heart, a moon, a tree); detailed faces do not.</p>
+      <div class="builder-grid">
+        <label>Lamp off: what do the blocks look like?<input type="text" id="promptLook" maxlength="300" placeholder="a cat sitting"></label>
+        <label>Lamp on: what does the shadow show?<input type="text" id="promptShadow" maxlength="300" placeholder="a big full moon"></label>
+      </div>
+      <div class="btns" style="align-items:center"><button type="button" class="btn primary" id="promptMakeButton" disabled>Draw both with Claude</button><span class="note" id="promptNote" style="margin:0" role="status">Checking whether Claude is available…</span></div>
+      <div class="builder-previews"><canvas id="promptLookPreview" width="300" height="200" aria-label="Hidden picture drawn by Claude" hidden></canvas><canvas id="promptShadowPreview" width="300" height="200" aria-label="Shadow picture drawn by Claude" hidden></canvas></div>
+    </details>
+
+  </details>
+
+  <details class="card builder page-step" id="nameFaceBuilder" name="page-step">
+    <summary><h2>Hide a name inside a face</h2></summary>
+      <p class="note" style="margin:6px 0 0">The blocks spell a name with the lamp off; the shadow is a face in profile. Use the example profile, or upload a photo of a face in profile on a plain background (it stays in your browser) and adjust the tolerance until the black shape is clean.</p>
+      <div class="builder-grid">
+        <label>Name<input type="text" id="nameFaceName" maxlength="24" value="ALEX" autocomplete="off"></label>
+        <label>Background tolerance<input type="range" id="nameFaceTolerance" min="10" max="200" step="5" value="60" disabled></label>
+      </div>
+      <div class="btns" style="align-items:center">
+        <label class="btn file">Upload a profile photo<input type="file" id="nameFacePhoto" accept="image/*"></label>
+        <button type="button" class="btn" id="nameFaceExample">Use the example profile</button>
+        <label class="check" style="margin:0"><input type="checkbox" id="nameFaceMirror">Face the other way</label>
+        <button type="button" class="btn primary" id="nameFaceMake">Make it</button>
+      </div>
+      <p class="note" id="nameFaceNote" role="status" style="margin:8px 0 0"></p>
+      <div class="builder-previews"><canvas id="nameFacePreview" width="300" height="200" aria-label="Preview: the name inside the face silhouette"></canvas></div>
+  </details>
 
   <div class="main">
     <section class="wall live-controls" aria-label="Live settings">
@@ -330,47 +369,12 @@ code{font-size:14px;overflow-wrap:anywhere}
       </div>
       <form id="settingsForm" onsubmit="return false"></form>
       <p class="note" id="settingsModeNote"></p>
-      <p class="status" id="status" role="status"></p>
       <div class="btns">
         <button type="button" class="btn primary" id="downloadButton" hidden>Download STL and files (zip)</button>
       </div>
       <p class="note" id="downloadNote"></p>
     </aside>
   </div>
-
-  <section class="card" style="margin-top:20px" aria-label="Hidden shapes" id="hiddenShapes">
-    <h2>Hidden shapes: two pictures in one object</h2>
-    <p class="note" style="margin:0 0 12px">With the lamp off the blocks look like one picture. Switch the lamp on and their shadow is a different one. Pick a pair, wait a few seconds while it learns, then flip between "Simulated shadow" (lamp on) and "Lamp off" above. "Shadow" is how well the shadow matches, "Look" is how well the blocks draw the hidden picture. The hidden picture can only appear inside the dark part of the shadow.</p>
-    <div class="presets" id="hiddenPairGallery"></div>
-    <div class="btns" style="margin-top:12px;align-items:center"><label class="btn file">Use my own picture as the hidden look<input type="file" id="lookFileInput" accept="image/*,.svg"></label><button type="button" class="btn" id="clearLookButton">Remove the hidden look</button><span class="note" id="lookNote" style="margin:0"></span></div>
-    <details class="builder" id="promptBuilder" open>
-      <summary>Describe both pictures and let Claude draw them</summary>
-      <p class="note" style="margin:6px 0 0">Type what the blocks should look like with the lamp off and what the shadow should show. Claude draws two bold silhouettes; the hidden one is trimmed to fit inside the shadow. Simple shapes work best (an animal, a heart, a moon, a tree); detailed faces do not.</p>
-      <div class="builder-grid">
-        <label>Lamp off: what do the blocks look like?<input type="text" id="promptLook" maxlength="300" placeholder="a cat sitting"></label>
-        <label>Lamp on: what does the shadow show?<input type="text" id="promptShadow" maxlength="300" placeholder="a big full moon"></label>
-      </div>
-      <div class="btns" style="align-items:center"><button type="button" class="btn primary" id="promptMakeButton" disabled>Draw both with Claude</button><span class="note" id="promptNote" style="margin:0" role="status">Checking whether Claude is available…</span></div>
-      <div class="builder-previews"><canvas id="promptLookPreview" width="300" height="200" aria-label="Hidden picture drawn by Claude" hidden></canvas><canvas id="promptShadowPreview" width="300" height="200" aria-label="Shadow picture drawn by Claude" hidden></canvas></div>
-    </details>
-
-    <details class="builder" id="nameFaceBuilder" open>
-      <summary>Hide a name inside a face</summary>
-      <p class="note" style="margin:6px 0 0">The blocks spell a name with the lamp off; the shadow is a face in profile. Use the example profile, or upload a photo of a face in profile on a plain background (it stays in your browser) and adjust the tolerance until the black shape is clean.</p>
-      <div class="builder-grid">
-        <label>Name<input type="text" id="nameFaceName" maxlength="24" value="ALEX" autocomplete="off"></label>
-        <label>Background tolerance<input type="range" id="nameFaceTolerance" min="10" max="200" step="5" value="60" disabled></label>
-      </div>
-      <div class="btns" style="align-items:center">
-        <label class="btn file">Upload a profile photo<input type="file" id="nameFacePhoto" accept="image/*"></label>
-        <button type="button" class="btn" id="nameFaceExample">Use the example profile</button>
-        <label class="check" style="margin:0"><input type="checkbox" id="nameFaceMirror">Face the other way</label>
-        <button type="button" class="btn primary" id="nameFaceMake">Make it</button>
-      </div>
-      <p class="note" id="nameFaceNote" role="status" style="margin:8px 0 0"></p>
-      <div class="builder-previews"><canvas id="nameFacePreview" width="300" height="200" aria-label="Preview: the name inside the face silhouette"></canvas></div>
-    </details>
-  </section>
 
   <section class="card" style="margin-top:20px" aria-label="Suggested versions">
     <h2>Suggested versions</h2>
@@ -507,5 +511,6 @@ code{font-size:14px;overflow-wrap:anywhere}
 <script src="js/lamp-spot-ui.js"></script>
 <script src="js/sculpture-lab-core.js"></script>
 <script src="js/sculpture-lab-ui.js"></script>
+<script src="js/page-modes.js"></script>
 </body>
 </html>
