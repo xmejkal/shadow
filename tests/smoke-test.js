@@ -1,26 +1,13 @@
 /* Headless smoke test: loads index.html, runs every engine on the built-in samples,
  * and fails on page errors or empty meshes.
- * Usage: node tests/smoke-test.js   (needs `playwright`)
- * Offline: SHADOW_ART_LOCAL_LIBS=/path/to/node_modules serves three and jszip from disk. */
+ * Usage: node tests/smoke-test.js   (needs `playwright`; env as in tests/test-helpers.js) */
 'use strict';
-const path = require('path');
-const { chromium } = require('playwright');
+const { openPage } = require('./test-helpers');
 
-const PAGE_URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
-const LOCAL_LIBS = process.env.SHADOW_ART_LOCAL_LIBS;
 const ENGINE_IDS = ['standing-blocks', 'cylinder-stencil', 'terrain-board'];
 const SAMPLE_NAMES = ['bird', 'moon'];
 const RESULT_TIMEOUT_MS = 60000;
 const REGENERATE_SETTLE_MS = 800;
-
-async function routeLibrariesLocally(page) {
-  if (!LOCAL_LIBS) return;
-  const serve = (pattern, file) => page.route(pattern, (route) => route.fulfill({ path: path.join(LOCAL_LIBS, file), contentType: 'text/javascript' }));
-  await serve('**/three.min.js', 'three/build/three.min.js');
-  await serve('**/OrbitControls.js', 'three/examples/js/controls/OrbitControls.js');
-  await serve('**/jszip.min.js', 'jszip/dist/jszip.min.js');
-  await page.route('**/fonts.googleapis.com/**', (route) => route.abort());
-}
 
 async function waitForResult(page) {
   await page.waitForTimeout(REGENERATE_SETTLE_MS);
@@ -32,14 +19,7 @@ async function waitForResult(page) {
   }));
 }
 (async () => {
-  const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1300, height: 900 } });
-  const pageErrors = [];
-  page.on('pageerror', (error) => pageErrors.push(error.message));
-  page.on('console', (message) => { if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) pageErrors.push('console.error: ' + message.text()); });
-  await routeLibrariesLocally(page);
-  await page.goto(PAGE_URL);
-  await page.waitForFunction(() => window.shadeTool, null, { timeout: RESULT_TIMEOUT_MS });
+  const { browser, page, pageErrors } = await openPage();
   // The classic controls live behind the Advanced toggle since the UX rework.
   await page.evaluate(() => document.body.classList.add('show-advanced'));
 
@@ -64,6 +44,19 @@ async function waitForResult(page) {
   const guardPassed = engineAfterFind === 'terrain-board';
   if (!guardPassed) failures++;
   console.log(`${guardPassed ? 'PASS' : 'FAIL'}  terrain stays selected after the Find button (${engineAfterFind})`);
+
+  // A failing design listener must not stop the ones registered after it. Its logged error is expected, so it is taken out again.
+  const errorCountBefore = pageErrors.length;
+  const laterListenerRan = await page.evaluate(() => {
+    let ran = false;
+    UX.onDesign(() => { throw new Error('test listener'); });
+    UX.onDesign(() => { ran = true; });
+    renderStats(state.design);
+    return ran;
+  });
+  const listenerPassed = laterListenerRan && pageErrors.splice(errorCountBefore, 1).length === 1;
+  if (!listenerPassed) failures++;
+  console.log(`${listenerPassed ? 'PASS' : 'FAIL'}  a failing design listener is logged and does not stop the next one`);
   if (pageErrors.length) { failures++; console.log('Page errors:', pageErrors); }
   await browser.close();
   process.exit(failures ? 1 : 0);

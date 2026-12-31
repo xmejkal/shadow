@@ -26,7 +26,6 @@
 
   const readAutoMove = () => { try { return localStorage.getItem(AUTO_MOVE_STORAGE_KEY) === '1'; } catch { return false; } };
   const saveAutoMove = (isOn) => { try { localStorage.setItem(AUTO_MOVE_STORAGE_KEY, isOn ? '1' : '0'); } catch { /* storage blocked: lasts for this visit */ } };
-  const percent = (fraction) => `${Math.round(fraction * 100)} %`;
 
   const shadowCornersCache = new WeakMap();
   /** Distance (px) from `spot` to the farthest corner of the box around the wanted shadow. */
@@ -93,7 +92,7 @@
     const { spot, gain } = lampSpot.suggestion;
     state.ledPosition = { xPx: spot.xPx, yPx: spot.yPx };
     lampSpot.suggestion = null;
-    showMessage(`Lamp moved to the suggested spot (about ${percent(gain)} more of the shadow in the quick estimate). Click on the picture to move it anywhere else.`);
+    showMessage(`Lamp moved to the suggested spot (about ${formatPercent(gain)} more of the shadow in the quick estimate). Click on the picture to move it anywhere else.`);
     scheduleRegenerate(0);
   }
 
@@ -114,8 +113,8 @@
   }
 
   function showSuggestion({ gain, currentScore, score, isWorthMoving }) {
-    if (!isWorthMoving) { showMessage(`Your lamp spot is already about the best one (${percent(Math.max(currentScore, 0))} match in the quick estimate).`); return; }
-    showMessage(`A better lamp spot is marked in green: about ${percent(gain)} more of the shadow in the quick estimate (${percent(currentScore)} now, ${percent(score)} there).`, { actions: ['use', 'keep'] });
+    if (!isWorthMoving) { showMessage(`Your lamp spot is already about the best one (${formatPercent(Math.max(currentScore, 0))} match in the quick estimate).`); return; }
+    showMessage(`A better lamp spot is marked in green: about ${formatPercent(gain)} more of the shadow in the quick estimate (${formatPercent(currentScore)} now, ${formatPercent(score)} there).`, { actions: ['use', 'keep'] });
   }
 
   function buildControls() {

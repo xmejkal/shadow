@@ -348,11 +348,10 @@ function regenerate() {
   }, 0));
 }
 function describeShadowComparison(comparison) {
-  const percent = (fraction) => `${Math.round(fraction * 100)} %`;
   return [
-    { label: 'Match with picture', value: percent(comparison.match) },
-    { label: 'Shadow missing', value: percent(comparison.missing), isWarning: comparison.missing > 0.15 },
-    { label: 'Extra shadow', value: percent(comparison.extra), isWarning: comparison.extra > 0.15 },
+    { label: 'Match with picture', value: formatPercent(comparison.match) },
+    { label: 'Shadow missing', value: formatPercent(comparison.missing), isWarning: comparison.missing > 0.15 },
+    { label: 'Extra shadow', value: formatPercent(comparison.extra), isWarning: comparison.extra > 0.15 },
   ];
 }
 function renderStats(design) {
@@ -602,7 +601,6 @@ function writeSavedSetups(setups) {
   try { localStorage.setItem(SAVED_SETUPS_STORAGE_KEY, JSON.stringify(setups)); return true; }
   catch { setStatus('This browser would not let the page save. Use "Export all" to keep your setups in a file.', true); return false; }
 }
-const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 function renderSavedSetups() {
   const setups = readSavedSetups();
   elements.savedSetups.innerHTML = setups.length

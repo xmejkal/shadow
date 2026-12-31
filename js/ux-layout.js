@@ -88,7 +88,9 @@
     wrapGlobal('renderStats', ([design]) => {
       if (!design) return;
       const isFullResult = Boolean(state.triangles);
-      for (const listener of designListeners) listener(design, isFullResult);
+      for (const listener of designListeners) {
+        try { listener(design, isFullResult); } catch (error) { console.error('UX: a design listener failed, the others still run', error); }
+      }
       announceSummarySoon();
     });
     wrapGlobal('renderSliders', nameSliders);
@@ -162,7 +164,7 @@
 
   /* ---------- Start ---------- */
   function start() {
-    if (typeof state === 'undefined' || !document.querySelector('.main')) return;
+    if (typeof state === 'undefined' || !document.querySelector('.main')) { console.warn('UX layout: app.js or the page markup is missing, layer not started'); return; }
     getEffectPanel();
     foldOldControls();
     addMoreViewsButton();

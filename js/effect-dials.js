@@ -304,7 +304,6 @@
 
   /* ---------- Drawing ---------- */
   function drawOptionThumbnail(outcome, canvas) { drawShadowThumbnail(outcome.simulation, outcome.design, canvas); }
-  const percent = (fraction) => `${Math.round(fraction * 100)} %`;
 
   /* ---------- Panel ---------- */
   let body = null, refreshTimer = 0, refreshToken = 0;
@@ -374,7 +373,7 @@
       const facts = job.button.querySelector('.option-facts');
       if (outcome.ok) {
         drawOptionThumbnail(outcome, job.button.querySelector('canvas'));
-        facts.innerHTML = `${percent(outcome.metrics.match)} match<br>${outcome.metrics.pieces} pieces · ${Math.round(outcome.metrics.plateMm)} mm`;
+        facts.innerHTML = `${formatPercent(outcome.metrics.match)} match<br>${outcome.metrics.pieces} pieces · ${Math.round(outcome.metrics.plateMm)} mm`;
         optionState.set(`${job.dial.id}:${job.position.id}`, { positionId: job.position.id, metrics: outcome.metrics });
         results.push({ job, outcome });
       } else {
@@ -488,7 +487,7 @@
     line.textContent = `Found a better balance for you: ${labels.join(' · ')}.`;
     resultBox.hidden = false;
     resultBox.innerHTML = `<div class="dial-options" style="grid-template-columns:minmax(130px,200px) 1fr;align-items:center"><canvas width="${THUMBNAIL_LONG_SIDE_PX}" height="${Math.round(THUMBNAIL_LONG_SIDE_PX * 2 / 3)}" style="width:100%;border-radius:8px" aria-hidden="true"></canvas>
-      <div><p class="suggest-line"><b>${percent(after.match)}</b> match (now ${percent(before.match)}) · <b>${after.pieces}</b> pieces (now ${before.pieces}) · <b>${Math.round(after.plateMm)} mm</b> wide (now ${Math.round(before.plateMm)})</p>
+      <div><p class="suggest-line"><b>${formatPercent(after.match)}</b> match (now ${formatPercent(before.match)}) · <b>${after.pieces}</b> pieces (now ${before.pieces}) · <b>${Math.round(after.plateMm)} mm</b> wide (now ${Math.round(before.plateMm)})</p>
       <div class="btns"><button type="button" class="btn primary" id="useSuggestionButton">Use this</button></div></div></div>`;
     drawOptionThumbnail(outcome, resultBox.querySelector('canvas'));
     document.getElementById('useSuggestionButton').addEventListener('click', () => {
@@ -501,7 +500,7 @@
   window.EffectDials = { DIALS, evaluate, scoreMetrics, measureDesign, measureSpacing, model: () => model, refresh: scheduleRefresh, findBestCombination };
 
   function start() {
-    if (typeof UX === 'undefined' || typeof BuildSetup === 'undefined' || typeof state === 'undefined') return;
+    if (typeof UX === 'undefined' || typeof BuildSetup === 'undefined' || typeof state === 'undefined') { console.warn('Effect dials: ux-layout.js, build-setup.js or app.js is missing, card not added'); return; }
     body = UX.panel('effectDialsCard', 'Shape the result', 'Pick what matters. Every picture is a live preview of the shadow you would get.');
     renderSkeleton();
     body.addEventListener('click', (event) => {
