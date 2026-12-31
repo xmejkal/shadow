@@ -74,6 +74,9 @@ function applyLookCanvas(canvas, lookName) {
   const raster = rasterizePicture(canvas.width, canvas.height, (context, canvasWidth, canvasHeight) => context.drawImage(canvas, 0, 0, canvasWidth, canvasHeight));
   hiddenShape.activePairId = null;
   state.settings.lampOffLookId = LOOK_TOP_VIEW_DOTS_ID;
+  const strokeMm = estimateStrokeThicknessMm(canvasDrawFunction(canvas), state.settings.wallImageWidthMm);
+  const { lookDensityPercent, lookStrength, lookCellMm } = PAIR_BASE_SETTINGS;   // a bold look after a thin one goes back to the normal fill
+  Object.assign(state.settings, { lookDensityPercent, lookStrength, lookCellMm }, settingsForThinStrokes(strokeMm, state.settings));
   setLookTarget(lookTargetFromRaster(raster), lookName);
   saveSettings(); renderSettingsForm(); renderSliders();
   setStatus(`Hidden look loaded: ${lookName}. Dark parts of it become blocks; it only shows inside the dark part of the shadow picture.`);
@@ -241,10 +244,11 @@ function loadFacePhoto(file) {
 function makeNameFacePair() {
   if (!nameFace.fit) return;
   const name = nameFaceElements.nameInput.value.trim();
-  const { pair, lampClearanceRatio } = buildCustomPair({ name: `${name} hidden in a face`, drawShadow: currentFaceDraw(), drawLook: nameFace.fit.draw });
+  const { pair, strokeMm, lampClearanceRatio } = buildCustomPair({ name: `${name} hidden in a face`, drawShadow: currentFaceDraw(), drawLook: nameFace.fit.draw });
   loadHiddenPairDefinition(pair);
-  nameFaceElements.note.textContent = lampClearanceRatio < 1
-    ? 'Made. The lamp sits close to the letters, so a few blocks near it may be out of place.'
+  nameFaceElements.note.textContent = strokeMm < UNREADABLE_STROKE_MM
+    ? `Made, but the letters are only about ${Math.round(strokeMm)} mm thick, so some may be hard to read with the lamp off. A shorter name reads better.`
+    : lampClearanceRatio < 1 ? 'Made. The lamp sits close to the letters, so a few blocks near it may be out of place.'
     : 'Made. Now learning the block layout; flip between "Simulated shadow" and "Lamp off" above.';
 }
 
