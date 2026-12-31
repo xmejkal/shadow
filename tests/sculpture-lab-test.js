@@ -14,7 +14,8 @@ async function searchPair(page) {
 }
 
 (async () => {
-  const { browser, page, pageErrors } = await openPage();
+  // The lab draws a new random seed for every search and an unlucky one can end at 0 %, so the page gets a repeatable Math.random.
+  const { browser, page, pageErrors } = await openPage((newPage) => newPage.addInitScript(() => { let value = 1; Math.random = () => { value = (value * 1664525 + 1013904223) >>> 0; return value / 4294967296; }; }));
   let failures = 0;
   const check = (ok, text) => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${text}`); };
   await page.locator('#sculptureLab').scrollIntoViewIfNeeded();

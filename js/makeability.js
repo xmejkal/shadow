@@ -15,9 +15,7 @@
   const SOFT_EDGE_WARNING_MM = 3;
   const LOST_PICTURE_WARNING = 0.02;
 
-  const percent = (fraction) => `${Math.round(fraction * 100)} %`;
   const millimetres = (value) => `${Math.round(value)} mm`;
-  const escapeHtml = (text) => String(text).replace(/[&<>"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[character]));
 
   /* ---------- Verdict ---------- */
   function judge(metrics) {
@@ -37,7 +35,7 @@
     const baseWord = limit ? (overLimit ? `wider than your ${limit} mm limit` : `fits your ${limit} mm limit`) : 'no size limit set';
     const clearance = design.ledHeight - design.tallestBlock;
     const facts = [
-      { label: 'Match with the picture', value: percent(metrics.match), word: `${percent(metrics.missing)} missing, ${percent(metrics.extra)} stray` },
+      { label: 'Match with the picture', value: formatPercent(metrics.match), word: `${formatPercent(metrics.missing)} missing, ${formatPercent(metrics.extra)} stray` },
       { label: 'Pieces', value: String(metrics.pieces), word: isWood ? (() => { const kinds = BuildSetup.buildCutList(design).totals.length; return `${kinds} ${kinds === 1 ? 'kind' : 'kinds'} of stick`; })() : 'one printed part with a base' },
       { label: 'Base width', value: millimetres(metrics.plateMm), word: baseWord, bad: overLimit },
       { label: 'Tallest piece', value: millimetres(metrics.tallestMm), word: `lamp hangs ${millimetres(clearance)} above it`, bad: clearance < LED_BODY_ALLOWANCE_MM },
@@ -105,7 +103,7 @@
     body.setAttribute('aria-busy', 'false');
     body.style.opacity = '';
     body.innerHTML = `
-      <div class="verdict"><span class="verdict-light ${verdict.level}" aria-hidden="true"></span><div><div class="verdict-text">${verdict.text}, ${percent(metrics.match)} match</div><div class="verdict-sub">${verdict.sub}</div><div class="verdict-sub">${describeSimulationLimits(design)}</div></div></div>
+      <div class="verdict"><span class="verdict-light ${verdict.level}" aria-hidden="true"></span><div><div class="verdict-text">${verdict.text}, ${formatPercent(metrics.match)} match</div><div class="verdict-sub">${verdict.sub}</div><div class="verdict-sub">${describeSimulationLimits(design)}</div></div></div>
       <dl class="make-facts">${facts.map((fact) => `<div><dt>${fact.label}</dt><dd class="${fact.bad ? 'bad' : ''}">${fact.value}<span class="word">${fact.word}</span></dd></div>`).join('')}</dl>
       ${warnings.length ? `<ul class="make-warnings">${warnings.map((warning) => `<li>${escapeHtml(warning)}</li>`).join('')}</ul>` : ''}
       ${isWood ? cutListHtml(design) : ''}
@@ -155,7 +153,7 @@
       'SHADOW ART: what is in this zip',
       '',
       isWood ? 'Make it from wood sticks (see cut-list.csv).' : 'Print it (see shadow-art.stl).',
-      ...(metrics ? [`Predicted match with your picture: ${percent(metrics.match)} (computer simulation, not yet compared with a real print). Pieces: ${metrics.pieces}. Base width: ${millimetres(metrics.plateMm)}. Tallest piece: ${millimetres(metrics.tallestMm)}.`] : []),
+      ...(metrics ? [`Predicted match with your picture: ${formatPercent(metrics.match)} (computer simulation, not yet compared with a real print). Pieces: ${metrics.pieces}. Base width: ${millimetres(metrics.plateMm)}. Tallest piece: ${millimetres(metrics.tallestMm)}.`] : []),
       '',
       'Files',
       '  shadow-art.stl                 the 3D model (millimetres)',
@@ -188,7 +186,7 @@
 
   /* ---------- Start ---------- */
   function start() {
-    if (typeof UX === 'undefined' || typeof BuildSetup === 'undefined' || typeof EffectDials === 'undefined') return;
+    if (typeof UX === 'undefined' || typeof BuildSetup === 'undefined' || typeof EffectDials === 'undefined') { console.warn('Makeability: ux-layout.js, build-setup.js or effect-dials.js is missing, card not added'); return; }
     body = UX.panel('makeabilityCard', 'The thing you will make', 'The shadow is how you judge it. This is what you build.');
     body.addEventListener('click', (event) => { if (event.target.id === 'makeDownloadButton') download(); });
     wrapExtraFiles();

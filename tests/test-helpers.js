@@ -29,6 +29,7 @@ async function openPage(beforeLoad) {
   const page = await browser.newPage({ viewport: VIEWPORT });
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
+  page.on('console', (message) => { if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) pageErrors.push('console.error: ' + message.text()); });
   await routeLibrariesLocally(page);
   if (beforeLoad) await beforeLoad(page);
   await page.goto(PAGE_URL);

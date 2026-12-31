@@ -218,6 +218,9 @@ function makeLedSampleOffsets(emitterSizeMm) {
 /** A fraction (0..1) as a whole-number percentage text, e.g. 0.874 -> "87 %". */
 const formatPercent = (fraction) => `${Math.round(fraction * 100)} %`;
 
+/** Text made safe to put into HTML, also inside a quoted attribute. */
+const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+
 /** Small deterministic random generator (LCG): same seed, same sequence. */
 function createSeededRandom(seed) {
   let value = seed >>> 0;

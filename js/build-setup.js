@@ -267,7 +267,7 @@
       <div class="field-row"><label for="build-custom-stock">Add another size<small>round: 7, stick: 7x12 (mm)</small><input type="text" id="build-custom-stock" placeholder="7 or 7x12" style="width:130px" autocomplete="off"></label><button type="button" class="btn small" id="build-add-stock">Add</button></div>`;
     body.innerHTML = `
       <details class="build-details" ${isCardOpen ? 'open' : ''}>
-      <summary><span class="build-summary">${escapeText(summaryText())}</span><span class="link-button" aria-hidden="true">Change</span></summary>
+      <summary><span class="build-summary">${escapeHtml(summaryText())}</span><span class="link-button" aria-hidden="true">Change</span></summary>
       <div class="seg" role="group" aria-label="How you will make it">${methodButtons}</div>
       ${isWood ? woodFields : printFields}
       <div class="field-row">
@@ -278,7 +278,6 @@
       <div class="btns" style="margin-top:8px"><button type="button" class="btn small" id="build-done">Done</button></div>
       </details>`;
   }
-  const escapeText = (text) => String(text).replace(/[&<>"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[character]));
   /** One line that says what the object is being made for, shown when the card is folded. */
   function summaryText() {
     const method = findMethod(setup.method);
@@ -343,7 +342,7 @@
   };
 
   function start() {
-    if (typeof standingBlocksEngine === 'undefined' || typeof UX === 'undefined') return;
+    if (typeof standingBlocksEngine === 'undefined' || typeof UX === 'undefined') { console.warn('Build setup: the blocks engine or ux-layout.js is missing, card not added'); return; }
     installPlanWrapper();
     body = UX.panel('buildSetupCard', 'How will you make it?', 'This decides which pieces are possible, so everything below stays makeable.');
     renderCard();

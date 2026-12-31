@@ -19,8 +19,6 @@
   const SAVE_WAIT_MS = 3000;
   const FIRST_SEARCH_TRIES = 250;   // a short search when the card first scrolls into view, so it opens on a real result
 
-  const percent = (fraction) => `${Math.round(fraction * 100)} %`;
-  const escapeHtml = (text) => String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   /* ---------- pictures: rasterise to the lab's small black-and-white grid ---------- */
   function maskFromSource(source, sourceWidth, sourceHeight) {
@@ -268,14 +266,14 @@
       state.detail = detail;
       if (detail.clipped) { setStatus('This setting would cut a picture off at the edge, so there is no object. Move the sliders back or press "Start over".', true); return; }
       drawWall(el.wallA, detail.placed[0], detail.walls[0].heldShadow); drawWall(el.wallB, detail.placed[1], detail.walls[1].heldShadow);
-      el.captionA.textContent = `Lamp A: ${pictureName(0)}, ${percent(detail.walls[0].held.match)} match`;
-      el.captionB.textContent = `Lamp B: ${pictureName(1)}, ${percent(detail.walls[1].held.match)} match`;
+      el.captionA.textContent = `Lamp A: ${pictureName(0)}, ${formatPercent(detail.walls[0].held.match)} match`;
+      el.captionB.textContent = `Lamp B: ${pictureName(1)}, ${formatPercent(detail.walls[1].held.match)} match`;
       const extent = objectExtent(detail), triangles = SculptureLab.voxelSurface(detail.grid, detail.held);
       detail.triangles = triangles;
       const facts = [
-        ['Worst of the two shadows', percent(detail.worstHeld), detail.worstHeld < 0.7],
+        ['Worst of the two shadows', formatPercent(detail.worstHeld), detail.worstHeld < 0.7],
         ['Pieces', String(detail.pieceCount), detail.pieceCount > 3],
-        ['Parts touching the table', percent(detail.supportedShare), detail.supportedShare < 0.6],
+        ['Parts touching the table', formatPercent(detail.supportedShare), detail.supportedShare < 0.6],
         ['Object size', extent ? `${Math.round(extent.width)} × ${Math.round(extent.depth)} × ${Math.round(extent.height)} mm` : 'empty', !extent],
         ['Triangles', triangles.length ? String(triangles.length / 9) : '0', false],
       ];
@@ -323,9 +321,9 @@
         const sliceStart = performance.now(); let current = state.search.state();
         while (current.tries < total && performance.now() - sliceStart < TIME_SLICE_MS) current = state.search.step(1);
         el.progress.value = current.tries; state.vector = current.best;
-        setStatus(`Searching… try ${current.tries} of ${total}, best worst-shadow match ${percent(current.bestResult.worstHeld)}`);
+        setStatus(`Searching… try ${current.tries} of ${total}, best worst-shadow match ${formatPercent(current.bestResult.worstHeld)}`);
         if (performance.now() - lastRedraw > REDRAW_INTERVAL_MS) { lastRedraw = performance.now(); syncGenes(); showDetail(SculptureLab.evaluate(state.vector, state.problem, true)); }
-        if (current.tries >= total) finishSearch(`Done in ${Math.round((performance.now() - startedAt) / 1000)} s (simulation only). Worst shadow matches ${percent(current.bestResult.worstHeld)}; press the button again to keep improving.`);
+        if (current.tries >= total) finishSearch(`Done in ${Math.round((performance.now() - startedAt) / 1000)} s (simulation only). Worst shadow matches ${formatPercent(current.bestResult.worstHeld)}; press the button again to keep improving.`);
         else setTimeout(tick, 0);
       };
       setTimeout(tick, 0);
