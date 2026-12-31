@@ -280,7 +280,7 @@ function runQuickPreview() {
     engine.drawMap(design, elements.unrolled);
     renderStats(design);
     drawWall();
-    setStatus('Previewing… release the slider for the full result.');
+    setStatus('Previewing… let go for the full result.');
   } catch (error) {
     state.design = null; state.simulation = null; state.triangles = null;
     drawWall(); renderStats(null);
@@ -937,14 +937,18 @@ function initPreviewDock() {
   dockObserver.observe(sentinel);
 }
 
+/** The spot of the picture (px) under a pointer event, kept inside the picture. */
+function pictureSpotAt(event) {
+  const { width: widthPx, height: heightPx } = elements.wallCanvas, rect = elements.wallCanvas.getBoundingClientRect();
+  return {
+    xPx: Math.min(widthPx, Math.max(0, (event.clientX - rect.left) / rect.width * widthPx)),
+    yPx: Math.min(heightPx, Math.max(0, (event.clientY - rect.top) / rect.height * heightPx)),
+  };
+}
 function placeLedFromPointer(event) {
   if (!state.target) return;
   if (typeof previewZoom !== 'undefined' && previewZoom.suppressNextClick) { previewZoom.suppressNextClick = false; return; } // that was a pan, not a click
-  const rect = elements.wallCanvas.getBoundingClientRect();
-  state.ledPosition = {
-    xPx: (event.clientX - rect.left) / rect.width * elements.wallCanvas.width,
-    yPx: (event.clientY - rect.top) / rect.height * elements.wallCanvas.height,
-  };
+  state.ledPosition = pictureSpotAt(event);
   scheduleRegenerate();
 }
 function nudgeLed(event) {

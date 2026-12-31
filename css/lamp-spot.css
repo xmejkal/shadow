@@ -4,4 +4,4 @@
 .lamp-spot-message{flex:1 1 220px}
 .lamp-spot-bar{width:120px;height:8px;accent-color:#5fd38d}
 .lamp-spot-actions{display:flex;gap:6px}
-.lamp-spot-auto{flex-basis:100%;font-size:13px;color:var(--muted)}
+.lamp-spot-auto{flex-basis:100%;font-size:13px;color:#bdbab3}

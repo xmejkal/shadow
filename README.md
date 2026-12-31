@@ -100,7 +100,7 @@ js/shared.js                  shared constants, settings schema, TriangleBuffer 
 js/picture-cleanup.js         photo / drawing -> black-and-white "wanted shadow" mask
 js/test-pictures.js           built-in test pictures, drawn in code
 js/presets.js                 the ten suggested versions
-js/preview-tools.js           zoom/pan on the pinned preview, toolbar, undo/redo history
+js/preview-tools.js           zoom/pan on the pinned preview, dragging the lamp, hold to compare, toolbar, undo/redo history
 js/picture-editor.js          crop / rotate / mirror dialog working from the full-resolution original
 js/learning-strategies.js     learning strategies (ask/tell interface on genomes in [0, 1))
 js/learning.js                self-learning runner and UI

@@ -7,7 +7,7 @@
   const STORAGE_KEY = 'shadow-art:guide-closed';
   const GUIDE_STEPS = [
     { label: 'Picture', text: 'Pick a picture: take a photo, choose a file or try an example. The dark parts become the shadow.', openLabel: 'Pick a picture', open: () => PageModes.openStep() },
-    { label: 'Shadow', text: 'The big picture is the shadow you would get, and "Match" says how close it is. Tap the picture to move the lamp.', open: () => card.scrollIntoView({ block: 'start' }) },
+    { label: 'Shadow', text: 'The big picture is the shadow you would get, and "Match" says how close it is. Drag the yellow dot to move the lamp, and hold the ◐ button to see what you wanted.', open: () => card.scrollIntoView({ block: 'start' }) },
     { label: 'Build', text: 'Choose 3D print or wood, and the largest size you can make. The shapes change to fit.', openLabel: 'Choose how to build', open: () => PageModes.openStep('buildSetupCard') },
     { label: 'Download', text: 'Happy with it? Download the zip: it holds the model and the building steps.', openLabel: 'Go to the download', open: () => PageModes.openStep('makeabilityCard') },
   ];

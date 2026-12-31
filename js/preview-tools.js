@@ -1,4 +1,4 @@
-/* Preview tools: zoom and pan on the pinned preview, the always-visible toolbar, and undo/redo of settings.
+/* Preview tools: zoom and pan on the pinned preview, dragging the lamp, hold to compare, the always-visible toolbar, and undo/redo of settings.
  * Loaded after app.js (uses its state and functions); initialises itself at the bottom. */
 'use strict';
 
@@ -10,8 +10,10 @@ const DRAG_THRESHOLD_PX = 4;
 const MAX_SIMULATION_ZOOM_BOOST = 2.5;    // when zoomed in, the full simulation renders up to 2.5x sharper
 const ZOOM_RESIMULATE_DELAY_MS = 500;
 const HISTORY_LIMIT = 60;
+const LAMP_GRAB_RADIUS_PX = 24;           // screen pixels around the lamp that grab it, wide enough for a finger
+const LAMP_PREVIEW_PAUSE_MS = 120;        // the shadow follows when the dragged lamp rests this long
 
-const previewZoom = { scale: 1, offsetX: 0, offsetY: 0, suppressNextClick: false, pointers: new Map(), gesture: null, resimulateTimer: 0, simulatedBoost: 1 };
+const previewZoom = { scale: 1, offsetX: 0, offsetY: 0, suppressNextClick: false, pointers: new Map(), gesture: null, resimulateTimer: 0, simulatedBoost: 1, lampPreviewTimer: 0 };
 const settingsHistory = { entries: [], position: -1, isRestoring: false };
 
 /* ---------- Zoom and pan ---------- */
@@ -60,17 +62,40 @@ function scheduleZoomResimulation() {
   }, ZOOM_RESIMULATE_DELAY_MS);
 }
 
+/* ---------- Dragging the lamp ---------- */
+/** How far (screen px) a pointer or touch point is from the middle of the lamp marker. */
+function offsetFromLamp({ clientX, clientY }) {
+  const canvas = elements.wallCanvas, rect = canvas.getBoundingClientRect();
+  return { x: clientX - rect.left - state.ledPosition.xPx / canvas.width * rect.width, y: clientY - rect.top - state.ledPosition.yPx / canvas.height * rect.height };
+}
+/** The lamp-off view draws no marker, so there is nothing to grab. */
+function isOnLamp(point) {
+  if (!state.ledPosition || state.view === 'daylight') return false;
+  const { x, y } = offsetFromLamp(point);
+  return Math.hypot(x, y) <= LAMP_GRAB_RADIUS_PX;
+}
+/** The marker follows the pointer at once; the slower shadow preview runs whenever the pointer rests. */
+function dragLamp(event, grabOffset) {
+  clearTimeout(state.regenerateTimer); clearTimeout(previewZoom.lampPreviewTimer);
+  state.ledPosition = pictureSpotAt({ clientX: event.clientX - grabOffset.x, clientY: event.clientY - grabOffset.y });
+  drawWall();
+  previewZoom.lampPreviewTimer = setTimeout(runQuickPreview, LAMP_PREVIEW_PAUSE_MS);
+}
+function dropLamp() { clearTimeout(previewZoom.lampPreviewTimer); scheduleRegenerate(0); }
+
 function onFramePointerDown(event) {
   previewZoom.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-  if (previewZoom.pointers.size === 1) previewZoom.gesture = { type: 'maybe-pan', startX: event.clientX, startY: event.clientY, lastX: event.clientX, lastY: event.clientY };
+  if (previewZoom.pointers.size === 1 && isOnLamp(event)) previewZoom.gesture = { type: 'maybe-lamp', startX: event.clientX, startY: event.clientY, grabOffset: offsetFromLamp(event) };
+  else if (previewZoom.pointers.size === 1) previewZoom.gesture = { type: 'maybe-pan', startX: event.clientX, startY: event.clientY, lastX: event.clientX, lastY: event.clientY };
   if (previewZoom.pointers.size === 2) {
     const [first, second] = [...previewZoom.pointers.values()];
+    if (previewZoom.gesture?.type === 'lamp') dropLamp();
     previewZoom.gesture = { type: 'pinch', startDistance: Math.hypot(first.x - second.x, first.y - second.y), startScale: previewZoom.scale };
     previewZoom.suppressNextClick = true;
   }
 }
 function onFramePointerMove(event) {
-  if (!previewZoom.pointers.has(event.pointerId)) return;
+  if (!previewZoom.pointers.has(event.pointerId)) { elements.wallCanvas.style.cursor = isOnLamp(event) ? 'grab' : ''; return; }
   previewZoom.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   const gesture = previewZoom.gesture;
   if (!gesture) return;
@@ -81,6 +106,11 @@ function onFramePointerMove(event) {
     event.preventDefault();
     return;
   }
+  if (gesture.type === 'maybe-lamp' && Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY) > DRAG_THRESHOLD_PX) {
+    gesture.type = 'lamp';
+    canvasFrame().setPointerCapture(event.pointerId);
+  }
+  if (gesture.type === 'lamp') { previewZoom.suppressNextClick = true; dragLamp(event, gesture.grabOffset); return; }
   if (previewZoom.scale <= MIN_ZOOM) return; // nothing to pan at 100 %: let the page scroll
   if (gesture.type === 'maybe-pan' && Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY) > DRAG_THRESHOLD_PX) {
     gesture.type = 'pan';
@@ -98,6 +128,7 @@ function onFramePointerMove(event) {
 function onFramePointerUp(event) {
   previewZoom.pointers.delete(event.pointerId);
   if (previewZoom.pointers.size === 0) {
+    if (previewZoom.gesture?.type === 'lamp') dropLamp();
     previewZoom.gesture = null;
     // a click event follows a pan's pointerup; clear the flag after it has been consumed
     setTimeout(() => { previewZoom.suppressNextClick = false; }, 0);
@@ -146,6 +177,18 @@ function resetPreviewTools() {
   if (document.getElementById('undoButton')) { updateHistoryButtons(); resetZoom(); }
 }
 
+/* ---------- Hold to compare ---------- */
+/** While `button` is held (finger, mouse, Space or Enter) the wall shows the wanted shadow; letting go brings the view back. */
+function initCompareButton(button) {
+  let viewBefore = null;
+  const start = () => { if (viewBefore === null) { viewBefore = state.view; setView(viewBefore === 'target' ? 'shadow' : 'target'); } };
+  const stop = () => { if (viewBefore !== null) { setView(viewBefore); viewBefore = null; } };
+  button.addEventListener('pointerdown', (event) => { button.setPointerCapture(event.pointerId); start(); });
+  button.addEventListener('keydown', (event) => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); start(); } });
+  for (const type of ['pointerup', 'pointercancel', 'keyup', 'blur']) button.addEventListener(type, stop);
+  button.addEventListener('contextmenu', (event) => event.preventDefault());   // a long press must not open a menu
+}
+
 /* ---------- Toolbar ---------- */
 function quickSaveSetup() {
   const engine = findEngine(state.settings.engineId);
@@ -162,6 +205,9 @@ function initPreviewTools() {
   frame.addEventListener('pointerup', onFramePointerUp);
   frame.addEventListener('pointercancel', onFramePointerUp);
   frame.addEventListener('wheel', onFrameWheel, { passive: false });
+  // The page scrolls when a finger moves over the picture, except when it holds the lamp.
+  frame.addEventListener('touchstart', (event) => { if (event.touches.length === 1 && isOnLamp(event.touches[0])) event.preventDefault(); }, { passive: false });
+  initCompareButton(document.getElementById('compareButton'));
   const resizeObserver = new ResizeObserver(() => applyZoomTransform());
   resizeObserver.observe(frame);
 
