@@ -104,9 +104,15 @@ js/preview-tools.js           zoom/pan on the pinned preview, toolbar, undo/redo
 js/picture-editor.js          crop / rotate / mirror dialog working from the full-resolution original
 js/learning-strategies.js     learning strategies (ask/tell interface on genomes in [0, 1))
 js/learning.js                self-learning runner and UI
+js/sliced-run.js              runs long calculations in short slices so the page stays usable
+js/lamp-spot-*.js             suggests the best lamp spot for the picture
+js/parameter-search.js        search strategies shared by the lamp spot search and the sculpture lab
+js/sculpture-lab-*.js         two-lamp sculpture: each lamp casts its own picture on its own wall
+js/hidden-*.js, js/lamp-off-looks.js   hidden shape: a second picture seen with the lamp off
 js/engines/*.js               one file per engine; scattered-placement.js is the blocks engine's learned placement
 js/app.js                     UI, simulation, 3D view (three.js), STL and zip export
-tests/smoke-test.js           headless check: loads the page, runs both engines, checks the output
+tests/smoke-test.js           headless check: loads the page, runs every engine, checks the output
+tests/*-test.js               one headless check per feature
 ```
 
 ## Test
@@ -116,4 +122,4 @@ npm install --no-save playwright
 node tests/smoke-test.js
 ```
 
-The test opens the page with Chromium, runs both engines on the built-in samples, and fails on any page error or empty mesh.
+The test opens the page with Chromium, runs every engine on the built-in samples, and fails on any page error or empty mesh.
