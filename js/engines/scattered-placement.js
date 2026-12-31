@@ -36,12 +36,24 @@ const POST_GRID_RESOLUTION_SEGMENTS = 16;
 const ANNEAL_DECOY_SHARE = 0.5;            // with a lamp-off look, this share of "add" moves go where the look wants more material
 const DECOY_MAX_HEIGHT_FACTOR = 1;         // decoys stay low enough that their shadow ends inside the dark part
 
-/** Places pegs at random spots and then improves the layout by trial and error. Returns { blocks, summary }. */
-function placeScatteredPegs({ settings, target, ledPosition, pixelsPerMm, ledHeight, keepOutRadius, minBlockHeight, maxBlockHeight, random }) {
+const SCATTER_PROGRESS_EVERY_STEPS = 64;   // how often the stepwise version reports progress (and can be interrupted)
+const SCATTER_PROGRESS_EVERY_PEGS = 8;     // same, during the greedy first placement
+const SCATTER_GREEDY_PROGRESS_SHARE = 0.1; // the greedy placement counts as this much of the total progress
+
+/** Places pegs at random spots and then improves the layout by trial and error. Returns { blocks, summary }. Blocks the page until done. */
+const placeScatteredPegs = (options) => SlicedRun.runToCompletion(placeScatteredPegsSteps(options));
+
+/** The same, as a generator for SlicedRun: yields { progress, label } now and then, returns { blocks, summary }. */
+function* placeScatteredPegsSteps({ settings, target, ledPosition, pixelsPerMm, ledHeight, keepOutRadius, minBlockHeight, maxBlockHeight, random }) {
   const grid = buildScatterGrid(target, ledPosition, pixelsPerMm, keepOutRadius, settings.shadowBias);
   // Hidden-shape mode: a second picture the blocks should draw when the lamp is off (js/lamp-off-looks.js).
   const lookStrategy = findLampOffLook(settings.lampOffLookId);
-  grid.look = lookStrategy ? lookStrategy.createState({ grid, lookTarget: target.lookTarget, settings }) : null;
+  /** The tallest a block can stand at (x, y) mm without its shadow leaving the dark part: its shadow just reaches the end of the dark stretch. */
+  const ceilingHeightAt = (x, y) => {
+    const radius = Math.hypot(x, y), shadowEnd = findDarkStretchEnd(target, ledPosition, pixelsPerMm, Math.atan2(y, x), radius);
+    return shadowEnd > radius ? Math.min(maxBlockHeight, ledHeight * (1 - radius / shadowEnd)) : minBlockHeight;
+  };
+  grid.look = lookStrategy ? lookStrategy.createState({ grid, lookTarget: target.lookTarget, settings, ceilingHeightAt }) : null;
   const randomness = settings.layoutRandomness;
   const shape = settings.blockShape === 'cylinder' ? 'cylinder' : 'box';
   const pegs = [];
@@ -86,8 +98,8 @@ function placeScatteredPegs({ settings, target, ledPosition, pixelsPerMm, ledHei
   const randomDecoyForLook = () => {
     const spot = grid.look && grid.look.strategy.suggestSpot(grid.look, random);
     if (!spot) return null;
-    const heightFactor = MIN_HEIGHT_FACTOR + random() * (DECOY_MAX_HEIGHT_FACTOR - MIN_HEIGHT_FACTOR);
-    return createPeg(spot[0], spot[1], randomTurn(), randomSize(), heightFactor);
+    const heightFactor = spot.heightFactor ?? MIN_HEIGHT_FACTOR + random() * (DECOY_MAX_HEIGHT_FACTOR - MIN_HEIGHT_FACTOR);
+    return createPeg(spot.x, spot.y, randomTurn(), randomSize(), heightFactor);
   };
 
   // 1. Greedy random placement.
@@ -103,6 +115,7 @@ function placeScatteredPegs({ settings, target, ledPosition, pixelsPerMm, ledHei
     }
     if (bestPeg) { applyPegToGrid(grid, bestPeg, 1); pegs.push(bestPeg); stalledTries = 0; }
     else stalledTries++;
+    if (pegs.length % SCATTER_PROGRESS_EVERY_PEGS === 0) yield { progress: SCATTER_GREEDY_PROGRESS_SHARE * grid.coveredDarkCount / Math.max(1, SCATTER_TARGET_COVERAGE * grid.darkCellCount), label: 'Placing blocks' };
   }
   const coverageAfterPlacement = grid.coveredDarkCount / Math.max(1, grid.darkCellCount);
 
@@ -110,6 +123,7 @@ function placeScatteredPegs({ settings, target, ledPosition, pixelsPerMm, ledHei
   const learningSteps = Math.round(settings.learningSteps);
   let acceptedChanges = 0;
   for (let step = 0; step < learningSteps && pegs.length; step++) {
+    if (step % SCATTER_PROGRESS_EVERY_STEPS === 0) yield { progress: SCATTER_GREEDY_PROGRESS_SHARE + (1 - SCATTER_GREEDY_PROGRESS_SHARE) * step / learningSteps, label: 'Learning' };
     const temperature = ANNEAL_START_TEMPERATURE * Math.pow(ANNEAL_END_TEMPERATURE / ANNEAL_START_TEMPERATURE, step / learningSteps);
     const accept = (delta) => delta >= 0 || random() < Math.exp(delta / temperature);
     const choice = random();

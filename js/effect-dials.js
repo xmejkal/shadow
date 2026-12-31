@@ -197,22 +197,35 @@
   let nextTargetId = 1;
   const targetId = (target) => { if (!targetIds.has(target)) targetIds.set(target, nextTargetId++); return targetIds.get(target); };
 
-  /** Plans one candidate and simulates a small shadow. Returns { ok, design, simulation, metrics } or { ok: false, error }. */
-  function evaluate(settings) {
-    const key = JSON.stringify([settings, state.ledPosition, targetId(state.target), BuildSetup.cacheKey()]);
-    if (evaluationCache.has(key)) return evaluationCache.get(key);
-    let outcome;
-    try {
-      const design = findEngine(BLOCKS_ENGINE_ID).plan(settings, state.target, state.ledPosition);
-      const simulation = simulateShadow(design, state.target, true, THUMBNAIL_LONG_SIDE_PX);
-      const comparison = compareShadowWithPicture(simulation, state.target);
-      outcome = { ok: true, design, simulation, metrics: measureDesign(design, comparison) };
-    } catch (error) {
-      outcome = { ok: false, error: error.message || String(error) };
-    }
+  const evaluationKey = (settings) => JSON.stringify([settings, state.ledPosition, targetId(state.target), BuildSetup.cacheKey()]);
+  /** Simulates a planned design on a small picture and measures it. */
+  function outcomeOfDesign(design) {
+    const simulation = simulateShadow(design, state.target, true, THUMBNAIL_LONG_SIDE_PX);
+    const comparison = compareShadowWithPicture(simulation, state.target);
+    return { ok: true, design, simulation, metrics: measureDesign(design, comparison) };
+  }
+  function rememberOutcome(key, outcome) {
     evaluationCache.set(key, outcome);
     if (evaluationCache.size > CACHE_LIMIT) evaluationCache.delete(evaluationCache.keys().next().value);
     return outcome;
+  }
+  const failedOutcome = (error) => ({ ok: false, error: error.message || String(error) });
+
+  /** Plans one candidate and simulates a small shadow. Returns { ok, design, simulation, metrics } or { ok: false, error }. Blocks the page until done. */
+  function evaluate(settings) {
+    const key = evaluationKey(settings);
+    if (evaluationCache.has(key)) return evaluationCache.get(key);
+    try { return rememberOutcome(key, outcomeOfDesign(findEngine(BLOCKS_ENGINE_ID).plan(settings, state.target, state.ledPosition))); }
+    catch (error) { return rememberOutcome(key, failedOutcome(error)); }
+  }
+  /** Same as evaluate, planning in slices so the page stays usable. Resolves to null when isCancelled() turns true. */
+  async function evaluateAsync(settings, isCancelled) {
+    const key = evaluationKey(settings);
+    if (evaluationCache.has(key)) return evaluationCache.get(key);
+    try {
+      const design = await SlicedRun.runInSlices(findEngine(BLOCKS_ENGINE_ID).planSteps(settings, state.target, state.ledPosition), { isCancelled });
+      return design === null ? null : rememberOutcome(key, outcomeOfDesign(design));
+    } catch (error) { return rememberOutcome(key, failedOutcome(error)); }
   }
 
   /* ---------- Objective and learning ---------- */
@@ -351,12 +364,13 @@
     }
     let index = 0;
     const results = [];
-    const step = () => {
+    const step = async () => {
       if (token !== refreshToken) return;
       if (index >= jobs.length) { markBest(results); renderLearnLine(); return; }
       const job = jobs[index++];
       const candidate = { ...settings, ...job.patch };
-      const outcome = evaluate(candidate);
+      const outcome = await evaluateAsync(candidate, () => token !== refreshToken);
+      if (outcome === null) return;   // a newer refresh took over
       const facts = job.button.querySelector('.option-facts');
       if (outcome.ok) {
         drawOptionThumbnail(outcome, job.button.querySelector('canvas'));
@@ -421,7 +435,7 @@
 
   /* ---------- Find the best combination ---------- */
   let searchToken = 0;
-  function findBestCombination() {
+  async function findBestCombination() {
     const button = document.getElementById('suggestButton');
     const line = document.getElementById('suggestLine');
     const resultBox = document.getElementById('suggestResult');
@@ -429,26 +443,30 @@
     const token = ++searchToken;
     button.disabled = true; resultBox.hidden = true;
     let working = { ...state.settings, engineId: BLOCKS_ENGINE_ID };
-    const startOutcome = evaluate(working);
+    const isStale = () => token !== searchToken;
+    const startOutcome = await evaluateAsync(working, isStale);
+    if (startOutcome === null) return;
     if (!startOutcome.ok) { line.textContent = `Cannot start: ${startOutcome.error}`; button.disabled = false; return; }
     let bestScore = scoreMetrics(startOutcome.metrics);
     const steps = [];
     for (let sweep = 0; sweep < SEARCH_SWEEPS; sweep++) for (const dial of DIALS) steps.push(dial);
     let stepIndex = 0;
     const picked = {};
-    const run = () => {
+    const run = async () => {
       if (token !== searchToken) return;
       if (stepIndex >= steps.length) { finishSearch(startOutcome, working, picked); button.disabled = false; return; }
       const dial = steps[stepIndex++];
       line.textContent = `Trying ${dial.title.toLowerCase()} (${stepIndex} of ${steps.length})…`;
       if (dial.appliesTo(working)) {
-        const workingOutcome = evaluate(working);
+        const workingOutcome = await evaluateAsync(working, isStale);
+        if (workingOutcome === null) return;
         const context = { settings: working, plateMm: workingOutcome.ok ? workingOutcome.metrics.plateMm : 0, limitMm: BuildSetup.maxOverallMm() };
         let bestCandidate = null;
         for (const position of dial.positions(context)) {
           if (position.unavailable) continue;
           const candidate = BuildSetup.constrainSettings({ ...working, ...resolvePatch(position, context) });
-          const outcome = evaluate(candidate);
+          const outcome = await evaluateAsync(candidate, isStale);
+          if (outcome === null) return;
           if (!outcome.ok) continue;
           const score = scoreMetrics(outcome.metrics);
           if (score > bestScore + MIN_SCORE_GAIN) { bestScore = score; bestCandidate = { candidate, position }; }

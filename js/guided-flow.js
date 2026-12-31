@@ -183,9 +183,13 @@ function renderEffortButtons() {
 /** Times one setup on this device (about a quarter of a second), so the buttons can say how long each effort takes. */
 function scheduleEffortEstimate() {
   clearTimeout(guidedFlow.estimateTimer);
-  guidedFlow.estimateTimer = setTimeout(() => {
+  guidedFlow.estimateTimer = setTimeout(async () => {
     if (learning.isRunning) return;
-    try { guidedFlow.secondsPerSetup = measureSecondsPerSetup(); } catch { guidedFlow.secondsPerSetup = null; }
+    const runNumber = guidedFlow.estimateRunNumber = (guidedFlow.estimateRunNumber || 0) + 1;
+    let seconds;
+    try { seconds = await measureSecondsPerSetup(() => learning.isRunning || runNumber !== guidedFlow.estimateRunNumber); } catch { seconds = null; }
+    if (seconds === undefined) return;   // stopped: a learning run started, or a newer estimate took over
+    guidedFlow.secondsPerSetup = seconds;
     renderEffortButtons();
   }, GUIDED_ESTIMATE_DELAY_MS);
 }

@@ -1,0 +1,7 @@
+/* Lamp spot suggestion line under the preview toolbar (js/lamp-spot-ui.js). */
+.lamp-spot-box{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:8px;padding:8px 12px;border:1px solid #2f6b4a;border-radius:8px;background:#16261e;color:#d9d6cf;font-size:14px}
+.lamp-spot-box[hidden]{display:none}
+.lamp-spot-message{flex:1 1 220px}
+.lamp-spot-bar{width:120px;height:8px;accent-color:#5fd38d}
+.lamp-spot-actions{display:flex;gap:6px}
+.lamp-spot-auto{flex-basis:100%;font-size:13px;color:var(--muted)}

@@ -13,7 +13,9 @@ const HEART_CENTRE_Y = 330;     // the pairs' heart is bigger than the test-pict
 const HEART_SIZE = 420;
 const PAIR_BASE_SETTINGS = {
   wallImageWidthMm: 400, engineId: BLOCKS_ENGINE_ID, placementStrategy: 'scattered', blockShape: 'box', lampOffLookId: LOOK_TOP_VIEW_DOTS_ID,
-  lookStrength: 8, lookDensityPercent: 45, lookCellMm: 8, learningSteps: 20000, pegWidthMm: 5, blockDepthMm: 6,
+  lookStrength: DEFAULT_SETTINGS.lookStrength, lookDensityPercent: DEFAULT_SETTINGS.lookDensityPercent, lookCellMm: DEFAULT_SETTINGS.lookCellMm,
+  lookReliefMaxMm: DEFAULT_SETTINGS.lookReliefMaxMm, lookReliefStrength: DEFAULT_SETTINGS.lookReliefStrength,
+  learningSteps: 20000, pegWidthMm: 5, blockDepthMm: 6,
   ledDistanceMm: 150, maxBlockHeightMm: 120, lampKeepOutRadiusMm: 20, layoutRandomness: 0.6, includeGroundPlate: true,
 };
 
@@ -136,6 +138,12 @@ const HIDDEN_PAIRS = [
   { id: 'window-bird', level: 'Hard', name: 'Window shadow, a bird in flight',
     description: 'A big rounded window of shadow. Hidden in the blocks: a bird.',
     shadow: SHADOW_SHAPES.roundedSquare, look: LOOK_DRAWINGS.bird, ledAt: [0.58, 0.88], settings: { learningSteps: 30000 } },
+  { id: 'heart-mound', level: 'Relief', name: 'Heart shadow, a real 3D hill',
+    description: 'The blocks rise into a rounded hill with a sun. Tilt the lamp-off view to see the relief.',
+    shadow: SHADOW_SHAPES.heart, look: LOOK_DRAWINGS.hill, ledAt: [0.5, 0.71], settings: { lampOffLookId: LOOK_RELIEF_ID, lookReliefMaxMm: 70 } },
+  { id: 'disc-cat-relief', level: 'Relief', name: 'Full moon shadow, a plump cat',
+    description: 'A cat that bulges up from the floor with the lamp off. A round moon with the lamp on.',
+    shadow: SHADOW_SHAPES.disc, look: LOOK_DRAWINGS.catFace, ledAt: [0.5, 0.875], settings: { lampOffLookId: LOOK_RELIEF_ID, lookReliefMaxMm: 50 } },
   { id: 'heart-skull', level: 'Hard', name: 'Heart shadow, a skull',
     description: 'Sweet on the wall, spooky on the floor.',
     shadow: SHADOW_SHAPES.heart, look: LOOK_DRAWINGS.skull, ledAt: [0.5, 0.8], settings: { learningSteps: 30000, lampKeepOutRadiusMm: 12 } },

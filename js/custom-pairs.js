@@ -4,7 +4,7 @@
 'use strict';
 
 const CUSTOM_PAIR_ID = 'custom';
-const CUSTOM_DESIGN_PX_PER_MM = NAME_FACE_DESIGN_WIDTH / PAIR_BASE_SETTINGS.wallImageWidthMm;
+const CUSTOM_DESIGN_PX_PER_MM = TEST_PICTURE_WIDTH / PAIR_BASE_SETTINGS.wallImageWidthMm;
 const CUSTOM_KEEP_OUT_MAX_MM = 20, CUSTOM_KEEP_OUT_MIN_MM = 6;
 const CUSTOM_CLEARANCE_TARGET = 1.15;        // the lamp's keep-clear circle should be at least this much smaller than the gap to the look
 const CUSTOM_LOOK_CELL_MIN_MM = 4, CUSTOM_LOOK_CELL_MAX_MM = 10;
@@ -30,7 +30,7 @@ function measureLookFit(drawShadow, drawLook) {
 function estimateStrokeThicknessMm(drawPicture) {
   const scale = NAME_FACE_FIT_SCALE;
   const picture = renderInkMask(drawPicture, scale);
-  const distanceToEdge = distanceToNearest(picture.ink.map((value) => 1 - value), picture.width, picture.height);
+  const distanceToEdge = depthInsideInk(picture.ink, picture.width, picture.height);
   let total = 0, count = 0;
   for (let index = 0; index < picture.ink.length; index++) if (picture.ink[index]) { total += distanceToEdge[index]; count++; }
   return count ? 4 * (total / count) / scale / CUSTOM_DESIGN_PX_PER_MM : 0;
@@ -51,33 +51,4 @@ function buildCustomPair({ name, description, drawShadow, drawLook }) {
     settings: { learningSteps: CUSTOM_LEARNING_STEPS, lookDensityPercent: CUSTOM_LOOK_DENSITY_PERCENT, lookStrength: CUSTOM_LOOK_STRENGTH, lampKeepOutRadiusMm: Math.round(keepOutMm * 2) / 2, lookCellMm: Math.round(lookCellMm * 2) / 2 },
   };
   return { pair, fit, lampClearanceRatio: spot ? spot.clearanceRatio * CUSTOM_KEEP_OUT_MAX_MM / keepOutMm : 0 };
-}
-
-/** Draw function for a canvas that already holds a picture (black on white); it is stretched over the whole design canvas. */
-function canvasDrawFunction(canvas) {
-  return (context) => { context.drawImage(canvas, 0, 0, NAME_FACE_DESIGN_WIDTH, NAME_FACE_DESIGN_HEIGHT); };
-}
-
-/** A canvas holding what a draw function paints (black on white) at the given scale of the design canvas. */
-function canvasFromDraw(draw, scale = 1) {
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(NAME_FACE_DESIGN_WIDTH * scale); canvas.height = Math.round(NAME_FACE_DESIGN_HEIGHT * scale);
-  const context = canvas.getContext('2d');
-  context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height);
-  context.save(); context.scale(scale, scale); draw(context); context.restore();
-  return canvas;
-}
-
-/** Keeps only the ink of `lookCanvas` that is also ink in `shadowCanvas` (both black on white, same size). Returns a new canvas. */
-function intersectInk(lookCanvas, shadowCanvas) {
-  const width = lookCanvas.width, height = lookCanvas.height;
-  const look = lookCanvas.getContext('2d').getImageData(0, 0, width, height);
-  const shadow = shadowCanvas.getContext('2d').getImageData(0, 0, width, height).data;
-  for (let index = 0; index < width * height; index++) {
-    if (look.data[index * 4] < 128 && shadow[index * 4] >= 128) look.data[index * 4] = look.data[index * 4 + 1] = look.data[index * 4 + 2] = 255;
-  }
-  const result = document.createElement('canvas');
-  result.width = width; result.height = height;
-  result.getContext('2d').putImageData(look, 0, 0);
-  return result;
 }

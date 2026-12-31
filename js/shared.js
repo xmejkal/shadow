@@ -46,7 +46,7 @@ const DEFAULT_SETTINGS = {
   // Terrain board
   terrainMaxReliefMm: 60, terrainCellMm: 1, terrainBaseThicknessMm: 3, terrainClearanceMm: 0.6, terrainShadowTiltPercent: 4, terrainFloorStyle: 'rolling-hills', terrainHillHeightMm: 8, terrainHillSizeMm: 60, terrainCrestLeadMm: 1,
   // Hidden shape: what the blocks look like with the lamp off (scattered placement only)
-  lampOffLookId: 'none', lookStrength: 8, lookDensityPercent: 45, lookCellMm: 8,
+  lampOffLookId: 'none', lookStrength: 8, lookDensityPercent: 45, lookCellMm: 8, lookReliefMaxMm: 60, lookReliefStrength: 10,
 };
 
 /** Form schema, grouped by fieldset. Fields without `engines` are shared by every engine.
@@ -98,10 +98,12 @@ const SETTINGS_SCHEMA = [
   { group: 'Blocks', engines: BLOCKS_AND_TERRAIN, key: 'lampKeepOutRadiusMm', slider: [0, 100], label: 'Keep clear around the lamp', unit: 'mm', min: 0, max: 300, step: 1 },
   { group: 'Blocks', engines: ONLY_BLOCKS, key: 'minShadowLengthMm', slider: [1, 20], label: 'Ignore shadow bits shorter than', unit: 'mm', min: 0.5, max: 50, step: 0.5 },
   { group: 'Hidden shape', engines: ONLY_BLOCKS, key: 'lampOffLookId', essential: true, panel: true, type: 'select', label: 'Look with the lamp off', hint: 'scattered placement only; pick a hidden pair below or load your own look picture',
-    options: [['none', 'Off: just the shadow'], ['top-view-dots', 'Top view: the blocks draw a second picture']] },
+    options: [['none', 'Off: just the shadow'], ['top-view-dots', 'Top view: the blocks draw a second picture'], ['relief', 'Relief: the blocks also form a 3D mound']] },
   { group: 'Hidden shape', engines: ONLY_BLOCKS, key: 'lookStrength', essential: true, impactNotMeasured: true, slider: [0, 10], label: 'How much the look matters', hint: 'higher draws the hidden picture better but may cost shadow match', min: 0, max: 30, step: 0.5 },
   { group: 'Hidden shape', engines: ONLY_BLOCKS, key: 'lookDensityPercent', impactNotMeasured: true, slider: [10, 60], label: 'How full the hidden picture is', hint: 'share of its solid parts covered by blocks; more blocks, bolder picture', unit: '%', min: 5, max: 80, step: 1 },
   { group: 'Hidden shape', engines: ONLY_BLOCKS, key: 'lookCellMm', impactNotMeasured: true, slider: [4, 20], label: 'Hidden picture detail size', hint: 'smaller keeps finer detail but needs more blocks', unit: 'mm', min: 2, max: 40, step: 0.5 },
+  { group: 'Hidden shape', engines: ONLY_BLOCKS, key: 'lookReliefMaxMm', impactNotMeasured: true, slider: [10, 120], label: 'Relief height', hint: 'relief look only: height of the tallest part of the hidden mound; capped where it would spoil the shadow', unit: 'mm', min: 5, max: 300, step: 1 },
+  { group: 'Hidden shape', engines: ONLY_BLOCKS, key: 'lookReliefStrength', impactNotMeasured: true, slider: [0, 20], label: 'How closely heights follow the relief', hint: 'relief look only', min: 0, max: 60, step: 0.5 },
   { group: 'Terrain', engines: ONLY_TERRAIN, key: 'terrainMaxReliefMm', essential: true, slider: [10, 150], label: 'Tallest ridge above the floor', hint: 'taller ridges throw longer shadows, so fewer ridges in a row; kept below the LED', unit: 'mm', min: 5, max: 400, step: 1 },
   { group: 'Terrain', engines: ONLY_TERRAIN, key: 'terrainCellMm', essential: true, slider: [0.8, 4], label: 'Surface detail (grid cell)', hint: 'smaller is sharper but a bigger file and slower', unit: 'mm', min: 0.4, max: 8, step: 0.1 },
   { group: 'Terrain', engines: ONLY_TERRAIN, key: 'terrainFloorStyle', essential: true, panel: true, type: 'select', label: 'Floor style', options: [['flat', 'Flat floor'], ['rolling-hills', 'Rolling hills']] },
@@ -212,6 +214,9 @@ function makeLedSampleOffsets(emitterSizeMm) {
     return [distance * Math.cos(angle), distance * Math.sin(angle)];
   });
 }
+
+/** A fraction (0..1) as a whole-number percentage text, e.g. 0.874 -> "87 %". */
+const formatPercent = (fraction) => `${Math.round(fraction * 100)} %`;
 
 /** Small deterministic random generator (LCG): same seed, same sequence. */
 function createSeededRandom(seed) {
