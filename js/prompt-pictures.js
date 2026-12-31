@@ -62,11 +62,11 @@ function sanitizeSvg(svgText) {
     }
   };
   clean(root);
-  const viewBox = root.getAttribute('viewBox') || `0 0 ${NAME_FACE_DESIGN_WIDTH} ${NAME_FACE_DESIGN_HEIGHT}`;
+  const viewBox = root.getAttribute('viewBox') || `0 0 ${TEST_PICTURE_WIDTH} ${TEST_PICTURE_HEIGHT}`;
   for (const attribute of [...root.attributes]) root.removeAttribute(attribute.name);
   root.setAttribute('xmlns', PROMPT_SVG_NAMESPACE);
   root.setAttribute('viewBox', viewBox);
-  root.setAttribute('width', String(NAME_FACE_DESIGN_WIDTH)); root.setAttribute('height', String(NAME_FACE_DESIGN_HEIGHT));
+  root.setAttribute('width', String(TEST_PICTURE_WIDTH)); root.setAttribute('height', String(TEST_PICTURE_HEIGHT));
   return new XMLSerializer().serializeToString(root);
 }
 
@@ -77,7 +77,7 @@ function rasterizeSvg(cleanSvgText) {
     const image = new Image();
     image.onload = () => {
       const canvas = document.createElement('canvas');
-      canvas.width = NAME_FACE_DESIGN_WIDTH; canvas.height = NAME_FACE_DESIGN_HEIGHT;
+      canvas.width = TEST_PICTURE_WIDTH; canvas.height = TEST_PICTURE_HEIGHT;
       const context = canvas.getContext('2d');
       context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height);
       context.drawImage(image, 0, 0, canvas.width, canvas.height);

@@ -4,11 +4,9 @@
  *   silhouetteFromPhoto(image, options)  -> a black-on-white silhouette canvas, cut out of a photo on a plain background
  *   fitNameInSilhouette(name, drawSilhouette) -> the biggest layout of the name that fits inside the silhouette
  *   findLampSpot(...)                    -> where the lamp can hang: inside the silhouette, as far from the name as possible
- * All pictures use the 1200 x 800 design space of the test pictures (js/test-pictures.js). */
+ * All pictures use the 1200 x 800 design space of the test pictures (js/test-pictures.js); mask helpers are in js/mask-tools.js. */
 'use strict';
 
-const NAME_FACE_DESIGN_WIDTH = 1200;
-const NAME_FACE_DESIGN_HEIGHT = 800;
 const NAME_FACE_PHOTO_MAX_SIDE_PX = 360;       // photos are cut out at this size: plenty for a silhouette
 const NAME_FACE_SILHOUETTE_MARGIN = 0.04;      // empty border kept around the cut-out
 const NAME_FACE_FIT_SCALE = 0.25;              // the fitting search runs on a quarter-size picture
@@ -134,49 +132,15 @@ function majorityFilter(mask, width, height) {
 /** A draw function (design space) that paints a silhouette canvas as big as it fits, centred. */
 function silhouetteDrawFunction(silhouetteCanvas) {
   return (context) => {
-    const margin = NAME_FACE_DESIGN_HEIGHT * NAME_FACE_SILHOUETTE_MARGIN;
-    const scale = Math.min((NAME_FACE_DESIGN_WIDTH - 2 * margin) / silhouetteCanvas.width, (NAME_FACE_DESIGN_HEIGHT - 2 * margin) / silhouetteCanvas.height);
+    const margin = TEST_PICTURE_HEIGHT * NAME_FACE_SILHOUETTE_MARGIN;
+    const scale = Math.min((TEST_PICTURE_WIDTH - 2 * margin) / silhouetteCanvas.width, (TEST_PICTURE_HEIGHT - 2 * margin) / silhouetteCanvas.height);
     const drawWidth = silhouetteCanvas.width * scale, drawHeight = silhouetteCanvas.height * scale;
     context.imageSmoothingEnabled = true;
-    context.drawImage(silhouetteCanvas, (NAME_FACE_DESIGN_WIDTH - drawWidth) / 2, (NAME_FACE_DESIGN_HEIGHT - drawHeight) / 2, drawWidth, drawHeight);
+    context.drawImage(silhouetteCanvas, (TEST_PICTURE_WIDTH - drawWidth) / 2, (TEST_PICTURE_HEIGHT - drawHeight) / 2, drawWidth, drawHeight);
   };
 }
 
 /* ---------- Fitting the name inside the silhouette ---------- */
-
-/** Renders `draw` (design space) onto a small canvas; returns { width, height, ink: Uint8Array } with 1 = dark. */
-function renderInkMask(draw, scale) {
-  const width = Math.round(NAME_FACE_DESIGN_WIDTH * scale), height = Math.round(NAME_FACE_DESIGN_HEIGHT * scale);
-  const canvas = document.createElement('canvas');
-  canvas.width = width; canvas.height = height;
-  const context = canvas.getContext('2d');
-  context.fillStyle = '#fff'; context.fillRect(0, 0, width, height);
-  context.save(); context.scale(scale, scale); draw(context); context.restore();
-  const pixels = context.getImageData(0, 0, width, height).data;
-  const ink = new Uint8Array(width * height);
-  for (let index = 0; index < ink.length; index++) ink[index] = pixels[index * 4] < 128 ? 1 : 0;
-  return { width, height, ink };
-}
-
-/** Distance (in pixels, chamfer approximation) from each pixel to the nearest pixel where `isTarget` is 1. */
-function distanceToNearest(isTarget, width, height) {
-  const distance = new Float32Array(width * height);
-  const far = width + height;
-  for (let index = 0; index < distance.length; index++) distance[index] = isTarget[index] ? 0 : far;
-  const orthogonal = 1, diagonal = Math.SQRT2;
-  const relax = (x, y, neighbourX, neighbourY, cost) => {
-    if (neighbourX < 0 || neighbourY < 0 || neighbourX >= width || neighbourY >= height) return;
-    const candidate = distance[neighbourY * width + neighbourX] + cost;
-    if (candidate < distance[y * width + x]) distance[y * width + x] = candidate;
-  };
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-    relax(x, y, x - 1, y, orthogonal); relax(x, y, x, y - 1, orthogonal); relax(x, y, x - 1, y - 1, diagonal); relax(x, y, x + 1, y - 1, diagonal);
-  }
-  for (let y = height - 1; y >= 0; y--) for (let x = width - 1; x >= 0; x--) {
-    relax(x, y, x + 1, y, orthogonal); relax(x, y, x, y + 1, orthogonal); relax(x, y, x + 1, y + 1, diagonal); relax(x, y, x - 1, y + 1, diagonal);
-  }
-  return distance;
-}
 
 /** The lines the name may be broken into: all on one line, or one word per line. */
 function nameLayouts(name) {
@@ -204,7 +168,7 @@ function fitNameInSilhouette(name, drawSilhouette) {
   const scale = NAME_FACE_FIT_SCALE;
   const silhouette = renderInkMask(drawSilhouette, scale);
   const width = silhouette.width, height = silhouette.height;
-  const distanceToOutside = distanceToNearest(silhouette.ink.map((value) => 1 - value), width, height);
+  const distanceToOutside = depthInsideInk(silhouette.ink, width, height);
   const allowed = Uint8Array.from(distanceToOutside, (distance) => (distance >= NAME_FACE_FIT_MARGIN_DESIGN_PX * scale ? 1 : 0));
   let centreOfMassX = 0, centreOfMassY = 0, silhouetteCount = 0;
   for (let index = 0; index < silhouette.ink.length; index++) if (silhouette.ink[index]) { centreOfMassX += index % width; centreOfMassY += Math.floor(index / width); silhouetteCount++; }
@@ -213,7 +177,7 @@ function fitNameInSilhouette(name, drawSilhouette) {
 
   /** Best centre for the layout at this font size, or null when it does not fit anywhere. */
   const bestPositionFor = (lines, fontSize) => {
-    const sample = renderInkMask((context) => drawNameLines(context, lines, fontSize, NAME_FACE_DESIGN_WIDTH / 2, NAME_FACE_DESIGN_HEIGHT / 2), scale);
+    const sample = renderInkMask((context) => drawNameLines(context, lines, fontSize, TEST_PICTURE_WIDTH / 2, TEST_PICTURE_HEIGHT / 2), scale);
     const offsets = [];
     let inkCount = 0;
     for (let index = 0; index < sample.ink.length; index++) {
@@ -264,7 +228,7 @@ function findLampSpot(drawSilhouette, drawName, keepOutDesignPx) {
   const silhouette = renderInkMask(drawSilhouette, scale), name = renderInkMask(drawName, scale);
   const width = silhouette.width, height = silhouette.height;
   const distanceToName = distanceToNearest(name.ink, width, height);
-  const distanceToOutside = distanceToNearest(silhouette.ink.map((value) => 1 - value), width, height);
+  const distanceToOutside = depthInsideInk(silhouette.ink, width, height);
   let best = null, bestScore = -Infinity;
   for (let index = 0; index < silhouette.ink.length; index++) {
     if (!silhouette.ink[index]) continue;

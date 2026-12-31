@@ -270,6 +270,7 @@ const backgroundSettings = (settings) => ({ ...cappedLearningSettings(settings),
 function runQuickPreview() {
   state.quickPreviewPending = false;
   if (!state.target) return;
+  regenerateRunNumber++;   // a full calculation still running is out of date now
   try {
     const engine = findEngine(state.settings.engineId);
     const design = engine.plan(cappedLearningSettings(state.settings), state.target, state.ledPosition);
@@ -294,13 +295,32 @@ function scheduleQuickPreview() {
   requestAnimationFrame(runQuickPreview);
 }
 
+/* Each full calculation gets a number; a newer calculation or a quick preview makes older ones stop (they resolve to null). */
+let regenerateRunNumber = 0;
+const LEARNING_STATUS_PERCENT_STEP = 2;   // the status line only changes every few percent, so it stays calm
+/** The design for the current settings. Engines with planSteps run in slices (the page stays usable); others block briefly. Resolves to null if replaced. */
+async function planForCurrentSettings(engine, runNumber) {
+  if (typeof engine.planSteps !== 'function') return engine.plan(state.settings, state.target, state.ledPosition);
+  let shownPercent = -LEARNING_STATUS_PERCENT_STEP;
+  return SlicedRun.runInSlices(engine.planSteps(state.settings, state.target, state.ledPosition), {
+    isCancelled: () => runNumber !== regenerateRunNumber,
+    onProgress: ({ progress, label }) => {
+      const percent = Math.round(progress * 100);
+      if (percent - shownPercent < LEARNING_STATUS_PERCENT_STEP) return;
+      shownPercent = percent;
+      setStatus(`Calculating (${label.toLowerCase()})… ${percent} %`);
+    },
+  });
+}
 function regenerate() {
   if (!state.target) return;
+  const runNumber = ++regenerateRunNumber;
   setStatus('Calculating…');
-  requestAnimationFrame(() => setTimeout(() => {
+  requestAnimationFrame(() => setTimeout(async () => {
     try {
       const engine = findEngine(state.settings.engineId);
-      const design = engine.plan(state.settings, state.target, state.ledPosition);
+      const design = await planForCurrentSettings(engine, runNumber);
+      if (design === null || runNumber !== regenerateRunNumber) return;   // a newer calculation took over
       state.design = design;
       state.simulation = simulateShadow(design, state.target, false, typeof fullSimulationLongSide === 'function' ? fullSimulationLongSide() : 0);
       state.triangles = engine.buildTriangles(design);
@@ -319,6 +339,7 @@ function regenerate() {
       scheduleImpactMeasurement();
       if (typeof recordSettingsHistory === 'function') recordSettingsHistory();
     } catch (error) {
+      if (runNumber !== regenerateRunNumber) return;   // an out-of-date calculation failed; the newer one decides what is shown
       state.design = null; state.simulation = null; state.triangles = null;
       drawWall(); renderStats(null);
       setStatus(error.message || String(error), true);

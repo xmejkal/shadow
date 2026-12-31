@@ -199,12 +199,20 @@
   function installPlanWrapper() {
     const engine = standingBlocksEngine;
     if (engine.isBuildSetupWrapped) return;
-    const originalPlan = engine.plan;
-    engine.plan = function planWithBuildSetup(settings, target, ledPosition) {
+    const originalPlan = engine.plan, originalPlanSteps = engine.planSteps;
+    const finishDesign = (design) => {
       const method = findMethod(setup.method);
-      const design = originalPlan.call(engine, constrainSettings(settings), target, ledPosition);
       return method.postProcessDesign ? method.postProcessDesign(design, setup) : design;
     };
+    engine.plan = function planWithBuildSetup(settings, target, ledPosition) {
+      return finishDesign(originalPlan.call(engine, constrainSettings(settings), target, ledPosition));
+    };
+    // The stepwise version (for SlicedRun) gets the same treatment, so both ways of planning agree.
+    if (originalPlanSteps) {
+      engine.planSteps = function* planStepsWithBuildSetup(settings, target, ledPosition) {
+        return finishDesign(yield* originalPlanSteps.call(engine, constrainSettings(settings), target, ledPosition));
+      };
+    }
     engine.isBuildSetupWrapped = true;
   }
 

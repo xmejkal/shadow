@@ -83,11 +83,7 @@
   }
 
   /* ---------- Hooks on app.js ---------- */
-  function wrapGlobal(name, afterCall) {
-    const original = window[name];
-    if (typeof original !== 'function') return;
-    window[name] = function (...args) { const result = original.apply(this, args); try { afterCall(args, result); } catch (error) { console.error(`UX hook after ${name} failed`, error); } return result; };
-  }
+  // wrapGlobal comes from js/hook-tools.js (shared with the other add-on files).
   function installHooks() {
     wrapGlobal('renderStats', ([design]) => {
       if (!design) return;

@@ -112,16 +112,34 @@ function thinPiecePenalty(design) {
   const shortfall = Math.max(0, floor - design.thinnestBlock) / floor;
   return THIN_PIECE_MAX_PENALTY * shortfall;
 }
+/** Score (0..1, minus the penalties for warnings and unprintably thin pieces) of one planned design for one picture. */
+function scorePlannedDesign(engine, design, picture, penaliseWarnings) {
+  const simulation = simulateShadow(design, picture.target, true, LEARNING_SIMULATION_LONG_SIDE_PX);
+  let score = compareShadowWithPicture(simulation, picture.target).match;
+  if (penaliseWarnings) score -= WARNING_PENALTY * engine.summarize(design).filter((row) => row.isWarning).length;
+  return score - thinPiecePenalty(design);
+}
 function scoreSettings(engine, settings, pictures, penaliseWarnings) {
   let total = 0;
   for (const picture of pictures) {
+    try { total += scorePlannedDesign(engine, engine.plan(settings, picture.target, picture.ledPosition), picture, penaliseWarnings); }
+    catch { /* impossible setup for this picture scores 0 */ }
+  }
+  return total / Math.max(1, pictures.length);
+}
+/** The same score, planning in slices so the page stays usable. Resolves to null if cancelled. Options: { isCancelled, stats } (see SlicedRun). */
+async function scoreSettingsAsync(engine, settings, pictures, penaliseWarnings, { isCancelled = () => false, stats = null } = {}) {
+  let total = 0;
+  for (const picture of pictures) {
     try {
-      const design = engine.plan(settings, picture.target, picture.ledPosition);
-      const simulation = simulateShadow(design, picture.target, true, LEARNING_SIMULATION_LONG_SIDE_PX);
-      let score = compareShadowWithPicture(simulation, picture.target).match;
-      if (penaliseWarnings) score -= WARNING_PENALTY * engine.summarize(design).filter((row) => row.isWarning).length;
-      score -= thinPiecePenalty(design);
-      total += score;
+      const steps = typeof engine.planSteps === 'function'
+        ? engine.planSteps(settings, picture.target, picture.ledPosition)
+        : (function* () { return engine.plan(settings, picture.target, picture.ledPosition); })();
+      const design = await SlicedRun.runInSlices(steps, { isCancelled, stats });
+      if (design === null) return null;
+      const scoringStartedAt = performance.now();
+      total += scorePlannedDesign(engine, design, picture, penaliseWarnings);
+      if (stats) stats.workMs = (stats.workMs || 0) + performance.now() - scoringStartedAt;
     } catch { /* impossible setup for this picture scores 0 */ }
   }
   return total / Math.max(1, pictures.length);
@@ -133,17 +151,18 @@ const TIMING_SAMPLE_COUNT = 3;
 /**
  * Seconds one setup takes to score on this device with the picture on screen. Times your current settings and
  * a couple of the engine's presets (so one cheap or costly setup does not skew it), after one warm-up try.
+ * Runs in slices so the page stays usable; resolves to undefined if cancelled.
  */
-function measureSecondsPerSetup() {
+async function measureSecondsPerSetup(isCancelled = () => false) {
   const engine = findEngine(state.settings.engineId);
   const pictures = findLearningSource(DEFAULT_LEARNING_SOURCE_ID).prepare(state.settings, { testPictureIds: learning.pictureIds });
   if (!pictures.length) return null;
   const presetSettings = SHADE_PRESETS.filter((preset) => preset.engineId === engine.id).map((preset) => ({ ...state.settings, ...preset.settings }));
   const samples = [state.settings, ...presetSettings].slice(0, TIMING_SAMPLE_COUNT);
-  scoreSettings(engine, samples[0], pictures, true);
-  const startedAt = performance.now();
-  for (const settings of samples) scoreSettings(engine, settings, pictures, true);
-  return (performance.now() - startedAt) / 1000 / samples.length;
+  if (await scoreSettingsAsync(engine, samples[0], pictures, true, { isCancelled }) === null) return undefined;
+  const stats = { workMs: 0 };    // calculating time only: the pauses that keep the page usable do not count
+  for (const settings of samples) if (await scoreSettingsAsync(engine, settings, pictures, true, { isCancelled, stats }) === null) return undefined;
+  return stats.workMs / 1000 / samples.length;
 }
 
 /* ---------- Running ---------- */

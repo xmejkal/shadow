@@ -171,7 +171,11 @@ const standingBlocksEngine = {
     <li><b>A big picture means a big board.</b> If the ground plate is bigger than your printer bed, untick it and print the blocks loose. Then glue them down using the 1:1 SVG template, or cut real wooden blocks from the CSV list.</li>
     <li><b>Thin blocks near the lamp are fragile.</b> Fewer blocks around the circle, or a bigger keep-clear circle, makes them thicker.</li>`,
 
-  plan(settings, target, ledPosition) {
+  /** The design for these settings. Blocks the page until done; use planSteps with SlicedRun to keep the page usable. */
+  plan(settings, target, ledPosition) { return SlicedRun.runToCompletion(this.planSteps(settings, target, ledPosition)); },
+
+  /** Same as plan, as a generator for SlicedRun: yields { progress, label } during the slow scattered placement. */
+  *planSteps(settings, target, ledPosition) {
     const ledHeight = settings.ledDistanceMm;
     const pixelsPerMm = target.widthPx / settings.wallImageWidthMm;
     const sectorCount = Math.max(3, Math.round(settings.blockSectorCount));
@@ -205,7 +209,7 @@ const standingBlocksEngine = {
     let chainedRunCount = 0, freeformFallbackCount = 0;
     if (isScattered) {
       // Placement strategy "scattered": random spots + learning, no rings or slices at all.
-      ({ blocks, summary: scatterSummary } = placeScatteredPegs({ settings, target, ledPosition, pixelsPerMm, ledHeight, keepOutRadius, minBlockHeight, maxBlockHeight, random }));
+      ({ blocks, summary: scatterSummary } = yield* placeScatteredPegsSteps({ settings, target, ledPosition, pixelsPerMm, ledHeight, keepOutRadius, minBlockHeight, maxBlockHeight, random }));
       blocks.forEach((block, index) => { block.index = index + 1; });
     } else {
     // Detail strategy: rings around the lamp, each cut into slices (more slices further out = finer detail there).
@@ -744,7 +748,11 @@ function describeLampOffLook(design) {
   const lookSummary = design.scatterSummary && design.scatterSummary.look;
   if (!lookSummary) return design.settings.lampOffLookId !== LOOK_NONE_ID ? [{ label: 'Hidden look', value: 'no look picture yet: pick a pair or load one', isWarning: true }] : [];
   return [
-    { label: 'Hidden look match', value: `${Math.round(lookSummary.match * 100)} %`, isWarning: lookSummary.match < 0.4 },
-    { label: 'Hidden look that fits in the shadow', value: `${Math.round(lookSummary.reachableShare * 100)} %`, isWarning: lookSummary.reachableShare < 0.8 },
+    { label: 'Hidden look match', value: formatPercent(lookSummary.match), isWarning: lookSummary.match < 0.4 },
+    { label: 'Hidden look that fits in the shadow', value: formatPercent(lookSummary.reachableShare), isWarning: lookSummary.reachableShare < 0.8 },
+    ...(lookSummary.reliefErrorMm === undefined ? [] : [
+      { label: 'Relief height error', value: `${lookSummary.reliefErrorMm.toFixed(1)} mm`, isWarning: lookSummary.reliefErrorMm > 15 },
+      { label: 'Relief height the shadow allows', value: formatPercent(lookSummary.reachableReliefShare), isWarning: lookSummary.reachableReliefShare < 0.6 },
+    ]),
   ];
 }

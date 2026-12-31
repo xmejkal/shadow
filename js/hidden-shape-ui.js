@@ -14,15 +14,6 @@ const hiddenShapeElements = {
   clearButton: document.getElementById('clearLookButton'), note: document.getElementById('lookNote'), lookViewButton: document.getElementById('lookViewButton'),
 };
 
-/** Draws a pair's picture (look or shadow) as a small preview: black ink on paper. */
-function drawPairThumbnail(canvas, draw) {
-  const context = canvas.getContext('2d');
-  context.fillStyle = PAPER; context.fillRect(0, 0, canvas.width, canvas.height);
-  context.save(); context.scale(canvas.width / TEST_PICTURE_WIDTH, canvas.height / TEST_PICTURE_HEIGHT);
-  draw(context, TEST_PICTURE_WIDTH, TEST_PICTURE_HEIGHT);
-  context.restore();
-}
-
 function renderHiddenPairGallery() {
   hiddenShapeElements.gallery.innerHTML = HIDDEN_PAIRS.map((pair) => `
     <button type="button" class="preset" data-hidden-pair="${pair.id}" aria-pressed="${pair.id === hiddenShape.activePairId}">
@@ -36,8 +27,8 @@ function renderHiddenPairGallery() {
       <span class="preset-description">${pair.description}</span>
     </button>`).join('');
   for (const pair of HIDDEN_PAIRS) {
-    drawPairThumbnail(document.getElementById(`pair-look-${pair.id}`), pair.look);
-    drawPairThumbnail(document.getElementById(`pair-shadow-${pair.id}`), pair.shadow);
+    paintDrawFunction(document.getElementById(`pair-look-${pair.id}`), pair.look);
+    paintDrawFunction(document.getElementById(`pair-shadow-${pair.id}`), pair.shadow);
   }
 }
 
@@ -121,17 +112,18 @@ function clearHiddenLook() {
   scheduleRegenerate(0);
 }
 
-/** The "Hidden look" view: the wanted hidden picture; the engine then draws the block tops over it. */
+/** Colour for a look pixel between empty (0) and fully solid or highest (1). */
+const lookViewRgb = (shade) => LOOK_VIEW_PAPER_RGB.map((paper, channel) => Math.round(paper + (LOOK_VIEW_SOLID_RGB[channel] - paper) * shade));
+
+/** The "Hidden look" view: the wanted hidden picture (shaded by height for the relief look); the engine then draws the block tops over it. */
 function drawLookView(context, canvas) {
   const { lookTarget } = state;
+  const shades = lookViewShade(lookTarget, state.settings);
   const offscreen = document.createElement('canvas');
   offscreen.width = lookTarget.widthPx; offscreen.height = lookTarget.heightPx;
   const offscreenContext = offscreen.getContext('2d');
   const image = offscreenContext.createImageData(lookTarget.widthPx, lookTarget.heightPx);
-  for (let index = 0; index < lookTarget.darkMask.length; index++) {
-    const rgb = lookTarget.darkMask[index] ? LOOK_VIEW_SOLID_RGB : LOOK_VIEW_PAPER_RGB;
-    image.data.set([rgb[0], rgb[1], rgb[2], 255], index * 4);
-  }
+  for (let index = 0; index < shades.length; index++) image.data.set([...lookViewRgb(shades[index]), 255], index * 4);
   offscreenContext.putImageData(image, 0, 0);
   context.imageSmoothingEnabled = true;
   context.drawImage(offscreen, 0, 0, canvas.width, canvas.height);
@@ -172,7 +164,7 @@ async function makePairFromPrompts() {
     showPreview(promptElements.shadowPreview, result.shadowCanvas);
     loadHiddenPairDefinition(result.pair);
     promptElements.note.textContent = result.wasTrimmed
-      ? `Done. Only ${Math.round(result.rawFit.lookInsideShare * 100)} % of the hidden picture fitted inside the shadow, so the rest was trimmed. Try a bigger shadow or a smaller hidden picture.`
+      ? `Done. Only ${formatPercent(result.rawFit.lookInsideShare)} of the hidden picture fitted inside the shadow, so the rest was trimmed. Try a bigger shadow or a smaller hidden picture.`
       : 'Done. Now learning the block layout; flip between "Simulated shadow" and "Lamp off" above.';
   } catch (error) {
     promptElements.note.textContent = error.message || 'Something went wrong. Try again.';
@@ -207,7 +199,7 @@ const nameFace = { baseDraw: SHADOW_SHAPES.faceProfile, photoImage: null, fit: n
 /** The silhouette draw function, mirrored when asked. */
 function currentFaceDraw() {
   if (!nameFaceElements.mirrorInput.checked) return nameFace.baseDraw;
-  return (context) => { context.save(); context.translate(NAME_FACE_DESIGN_WIDTH, 0); context.scale(-1, 1); nameFace.baseDraw(context); context.restore(); };
+  return (context) => { context.save(); context.translate(TEST_PICTURE_WIDTH, 0); context.scale(-1, 1); nameFace.baseDraw(context); context.restore(); };
 }
 
 /** Fits the name into the silhouette and redraws the preview: black face, white name. */
@@ -215,12 +207,7 @@ function refreshNameFacePreview() {
   const name = nameFaceElements.nameInput.value.trim();
   const faceDraw = currentFaceDraw();
   nameFace.fit = name ? fitNameInSilhouette(name, faceDraw) : null;
-  const canvas = nameFaceElements.preview, context = canvas.getContext('2d');
-  context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height);
-  context.save(); context.scale(canvas.width / NAME_FACE_DESIGN_WIDTH, canvas.height / NAME_FACE_DESIGN_HEIGHT);
-  faceDraw(context);
-  if (nameFace.fit) nameFace.fit.draw(context, NAME_FACE_NAME_COLOUR);
-  context.restore();
+  paintDrawFunction(nameFaceElements.preview, (context) => { faceDraw(context); if (nameFace.fit) nameFace.fit.draw(context, NAME_FACE_NAME_COLOUR); });
   nameFaceElements.makeButton.disabled = !nameFace.fit;
   nameFaceElements.note.textContent = !name ? 'Type a name.' : nameFace.fit ? '' : 'That name does not fit in this silhouette. Try a shorter name or a bigger head.';
 }
