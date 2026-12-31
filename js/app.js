@@ -699,7 +699,7 @@ function setView(view) {
   const legends = {
     target: findEngine(state.settings.engineId).targetLegendHtml,
     original: '<span>The picture as loaded, before cleanup. Compare with "Wanted shadow" while using the photo cleanup sliders.</span>',
-    shadow: '<span>What the surface would show with this design and LED size. Open "Shape the result" to change it.</span>',
+    shadow: '<span>Predicted shadow. Change it in "Shape the result".</span>',
     diff: `<span><i style="background:rgb(${MISSING_SHADOW_RGB})"></i>shadow missing</span><span><i style="background:rgb(${EXTRA_SHADOW_RGB})"></i>extra shadow</span>`,
     look: '<span>The hidden picture the blocks should draw with the lamp off. Block tops are drawn over it, so you can see how well they follow it.</span>',
     daylight: `<span>The piece with the lamp off.</span>` +

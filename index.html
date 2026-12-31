@@ -221,11 +221,12 @@ code{font-size:14px;overflow-wrap:anywhere}
 <body data-mode="photo">
 <header class="band wrap">
   <h1>Shadow art maker</h1>
-  <p>Turn a picture into shapes you can print or cut that throw it as a shadow around a small lamp.</p>
+  <p>Turn a picture into shapes you can print or cut that throw it as a shadow around a small lamp. <button type="button" class="link-button" id="guideShowButton" hidden>Show me how it works</button></p>
   <nav class="mode-tabs" id="modeTabs" aria-label="What do you want to make?"></nav>
 </header>
 
 <main class="band wrap" style="padding-top:12px">
+  <section class="card guide" id="firstRunGuide" aria-label="How it works, in four steps" hidden></section>
   <div id="dockSentinel" aria-hidden="true"></div>
   <div class="preview-dock" id="previewDock" aria-label="Picture preview">
     <div class="wall">
@@ -512,5 +513,6 @@ code{font-size:14px;overflow-wrap:anywhere}
 <script src="js/sculpture-lab-core.js"></script>
 <script src="js/sculpture-lab-ui.js"></script>
 <script src="js/page-modes.js"></script>
+<script src="js/first-run-guide.js"></script>
 </body>
 </html>
