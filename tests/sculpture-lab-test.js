@@ -18,7 +18,7 @@ async function searchPair(page) {
   const { browser, page, pageErrors } = await openPage((newPage) => newPage.addInitScript(() => { let value = 1; Math.random = () => { value = (value * 1664525 + 1013904223) >>> 0; return value / 4294967296; }; }));
   let failures = 0;
   const check = (ok, text) => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${text}`); };
-  await page.locator('#sculptureLab').scrollIntoViewIfNeeded();
+  await page.click('[data-mode-id="sculpture"]');
   await page.waitForFunction(() => /^Done in/.test(document.getElementById('lab-status').textContent), null, { timeout: SEARCH_TIMEOUT_MS });
   await page.evaluate((tries) => { const range = document.getElementById('lab-tries'); range.value = tries; range.dispatchEvent(new Event('input')); }, TRIES);
   for (const [first, second] of [['star', 'cat'], ['heart', 'hello']]) {

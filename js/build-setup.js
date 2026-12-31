@@ -246,7 +246,6 @@
 
   /* ---------- UI ---------- */
   let body = null;
-  let isCardOpen = !setup.confirmed;       // open on first visit, then folded to one summary line until you press Change
   function renderCard() {
     if (!body) return;
     const method = findMethod(setup.method);
@@ -266,8 +265,6 @@
       <div class="chips" role="group" aria-label="Wood stock you can buy">${stockChips}</div>
       <div class="field-row"><label for="build-custom-stock">Add another size<small>round: 7, stick: 7x12 (mm)</small><input type="text" id="build-custom-stock" placeholder="7 or 7x12" style="width:130px" autocomplete="off"></label><button type="button" class="btn small" id="build-add-stock">Add</button></div>`;
     body.innerHTML = `
-      <details class="build-details" ${isCardOpen ? 'open' : ''}>
-      <summary><span class="build-summary">${escapeHtml(summaryText())}</span><span class="link-button" aria-hidden="true">Change</span></summary>
       <div class="seg" role="group" aria-label="How you will make it">${methodButtons}</div>
       ${isWood ? woodFields : printFields}
       <div class="field-row">
@@ -275,8 +272,8 @@
         <label class="chip" for="build-autofit"><input type="checkbox" id="build-autofit" ${setup.autoFit ? 'checked' : ''}>Shrink to fit automatically</label>
       </div>
       <p class="build-note">${method.note}</p>
-      <div class="btns" style="margin-top:8px"><button type="button" class="btn small" id="build-done">Done</button></div>
-      </details>`;
+      <div class="btns" style="margin-top:8px"><button type="button" class="btn small" id="build-done">Done</button></div>`;
+    UX.setFoldedNote('buildSetupCard', summaryText());
   }
   /** One line that says what the object is being made for, shown when the card is folded. */
   function summaryText() {
@@ -300,14 +297,13 @@
       if (methodButton) return update({ method: methodButton.dataset.method });
       const presetButton = event.target.closest('[data-preset-size]');
       if (presetButton) return update({ maxOverallMm: Number(presetButton.dataset.presetSize) });
-      if (event.target.id === 'build-done') { isCardOpen = false; setup = { ...setup, confirmed: true }; saveSetup(); return renderCard(); }
+      if (event.target.id === 'build-done') { setup = { ...setup, confirmed: true }; saveSetup(); body.closest('details').open = false; return; }
       if (event.target.id === 'build-add-stock') {
         const entry = parseCustomStock(document.getElementById('build-custom-stock').value);
         if (!entry || setup.customStock.some((existing) => existing.id === entry.id)) return;
         update({ customStock: [...setup.customStock, entry] });
       }
     });
-    body.addEventListener('toggle', (event) => { if (event.target.classList && event.target.classList.contains('build-details')) isCardOpen = event.target.open; }, true);
     body.addEventListener('change', (event) => {
       const target = event.target;
       if (target.id === 'build-nozzle') return update({ nozzleMm: Math.min(1.2, Math.max(0.2, Number(target.value) || DEFAULT_NOZZLE_MM)) });

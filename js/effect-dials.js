@@ -334,8 +334,10 @@
 
   function scheduleRefresh() {
     clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(refreshAll, REFRESH_DELAY_MS);
+    refreshToken++;   // thumbnails still being drawn are out of date
+    whenShown('#effectDialsCard .ux-body', refreshSoon);
   }
+  function refreshSoon() { refreshTimer = setTimeout(refreshAll, REFRESH_DELAY_MS); }
 
   /** Computes every option's thumbnail, one per tick so the page stays responsive. A newer refresh cancels an older one. */
   function refreshAll() {

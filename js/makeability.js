@@ -100,6 +100,7 @@
     const facts = buildFacts(design, metrics);
     const warnings = buildWarnings(design, metrics);
     const steps = BUILD_STEPS[isWood ? 'wood' : 'print3d'](design);
+    UX.setFoldedNote('makeabilityCard', `${verdict.text}, ${formatPercent(metrics.match)} match`);
     body.setAttribute('aria-busy', 'false');
     body.style.opacity = '';
     body.innerHTML = `
