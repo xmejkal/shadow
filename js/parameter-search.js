@@ -1,8 +1,8 @@
 /* Searching for good numbers: one small toolkit for "find the best values of a few parameters".
- * Used by the best-lamp search (2 parameters: lamp x, y) and meant for the sculpture lab (11 parameters).
+ * Used by the best-lamp search (2 parameters: lamp x, y) and the sculpture lab (13 parameters with two lamps, 20 with three).
  * Pure logic, no page access, runs in node and in the page.
  *
- *   gene                 { name, min, max, start, step? }  one parameter with its range (same shape as SculptureLab.GENES)
+ *   gene                 { name, min, max, start, step? }  one parameter with its range (same shape as SculptureLab.genesFor())
  *   vector               array of numbers, one per gene, in gene order
  *   PARAMETER_SEARCH_STRATEGIES  swappable methods, each { id, label, createSearch({ genes, start, ...options }) }
  *   a search is a stepper:

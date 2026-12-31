@@ -107,7 +107,7 @@ js/learning.js                self-learning runner and UI
 js/sliced-run.js              runs long calculations in short slices so the page stays usable
 js/lamp-spot-*.js             suggests the best lamp spot for the picture
 js/parameter-search.js        search strategies shared by the lamp spot search and the sculpture lab
-js/sculpture-lab-*.js         two-lamp sculpture: each lamp casts its own picture on its own wall
+js/sculpture-lab-*.js         sculpture for two or three lamps: each lamp casts its own picture on its own wall
 js/hidden-*.js, js/lamp-off-looks.js   hidden shape: a second picture seen with the lamp off
 js/page-modes.js              tabs: one mode (Photo, Hidden shape, Name in a face, Sculpture lab) at a time
 js/first-run-guide.js         four-step guide for a first visit, brought back with "Show me how it works"

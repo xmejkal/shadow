@@ -20,6 +20,7 @@ const screenName = process.argv[2] || 'phone';
   await shot('1-picture');
 
   await page.click('text="Pick a picture"');
+  await page.waitForTimeout(300);   // the card scrolls into view on the next frame
   assert.ok(await inView('#guided-title'), 'step 1 brings the picture card into view');
   await page.selectOption('#guided-exampleSelect', 'moon');
   await page.waitForFunction(() => /Shadow/.test(document.querySelector('.guide-steps [aria-current]').textContent), null, { timeout: 60000 });
