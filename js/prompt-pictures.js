@@ -10,10 +10,17 @@
 const PROMPT_SVG_ALLOWED_ELEMENTS = new Set(['svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'polygon', 'polyline', 'line']);
 const PROMPT_SVG_ALLOWED_ATTRIBUTES = new Set(['viewBox', 'd', 'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'width', 'height', 'points', 'transform',
   'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'x1', 'y1', 'x2', 'y2', 'fill-rule', 'opacity']);
+const PROMPT_SVG_COLOUR_PROPERTIES = ['fill', 'stroke', 'stroke-width'];   // read from a style="..." too, which is otherwise dropped
+const PROMPT_SVG_ROOT_LAYOUT_ATTRIBUTES = ['x', 'y', 'width', 'height'];    // set by this page, never by the answer
 const PROMPT_SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const PROMPT_MAX_PROMPT_CHARS = 300;
 const PROMPT_MAX_SVG_CHARS = 60000;
 const PROMPT_MIN_LOOK_INSIDE_SHARE_WARNING = 0.9;
+const PROMPT_MIN_LOOK_INSIDE_SHARE = 0.5;        // with less of it inside the shadow, trimming leaves a stump
+const PROMPT_MAX_SHADOW_SHARE = 0.92;            // a shadow this big has no outline left
+const PROMPT_MAX_LOOK_SHARE_OF_SHADOW = 0.9;     // a look this big leaves no room for the lamp
+const PROMPT_MAX_QUOTED_CHARS = 200;
+const PROMPT_TIMEOUT_MS = 180000;
 
 /** The instructions sent to Claude. The person's two descriptions are data inside it. */
 function buildPicturePrompt(shadowDescription, lookDescription) {
@@ -41,31 +48,38 @@ function buildPicturePrompt(shadowDescription, lookDescription) {
 
 /** Pulls the two SVG texts out of Claude's answer; returns { shadowSvg, lookSvg } (either may be null). */
 function extractPictureSvgs(answerText) {
-  const pick = (tag) => { const match = new RegExp(`<${tag}>\\s*([\\s\\S]*?)\\s*</${tag}>`, 'i').exec(answerText); return match ? match[1] : null; };
+  const pick = (tag) => { const match = new RegExp(`<${tag}>[\\s\\S]*?(<svg[\\s\\S]*</svg>)[\\s\\S]*?</${tag}>`, 'i').exec(answerText); return match ? match[1] : null; };
   return { shadowSvg: pick('shadow'), lookSvg: pick('look') };
 }
 
 /** Reduces untrusted SVG text to harmless shapes. Returns a clean SVG string sized 1200 x 800, or null when it cannot be read. */
 function sanitizeSvg(svgText) {
   if (!svgText || svgText.length > PROMPT_MAX_SVG_CHARS) return null;
-  const document_ = new DOMParser().parseFromString(svgText, 'image/svg+xml');
+  const namespacedText = /^<svg[^>]*\sxmlns=/i.test(svgText) ? svgText : svgText.replace(/^<svg/i, `<svg xmlns="${PROMPT_SVG_NAMESPACE}"`);
+  const document_ = new DOMParser().parseFromString(namespacedText, 'image/svg+xml');
   const root = document_.documentElement;
   if (!root || root.nodeName.toLowerCase() !== 'svg' || document_.querySelector('parsererror')) return null;
+  const cleanAttributes = (element) => {
+    for (const property of PROMPT_SVG_COLOUR_PROPERTIES) {
+      const value = element.style && element.style.getPropertyValue(property);
+      if (value) element.setAttribute(property, value);
+    }
+    for (const attribute of [...element.attributes]) {
+      const value = attribute.value.toLowerCase();
+      if (!PROMPT_SVG_ALLOWED_ATTRIBUTES.has(attribute.name) || value.includes('url(') || value.includes('javascript') || value.includes('data:')) element.removeAttribute(attribute.name);
+    }
+  };
   const clean = (element) => {
     for (const child of [...element.children]) {
       if (!PROMPT_SVG_ALLOWED_ELEMENTS.has(child.localName)) { child.remove(); continue; }
-      for (const attribute of [...child.attributes]) {
-        const value = attribute.value.toLowerCase();
-        if (!PROMPT_SVG_ALLOWED_ATTRIBUTES.has(attribute.name) || value.includes('url(') || value.includes('javascript') || value.includes('data:')) child.removeAttribute(attribute.name);
-      }
+      cleanAttributes(child);
       clean(child);
     }
   };
+  cleanAttributes(root);
   clean(root);
-  const viewBox = root.getAttribute('viewBox') || `0 0 ${TEST_PICTURE_WIDTH} ${TEST_PICTURE_HEIGHT}`;
-  for (const attribute of [...root.attributes]) root.removeAttribute(attribute.name);
-  root.setAttribute('xmlns', PROMPT_SVG_NAMESPACE);
-  root.setAttribute('viewBox', viewBox);
+  for (const name of PROMPT_SVG_ROOT_LAYOUT_ATTRIBUTES) root.removeAttribute(name);
+  if (!root.hasAttribute('viewBox')) root.setAttribute('viewBox', `0 0 ${TEST_PICTURE_WIDTH} ${TEST_PICTURE_HEIGHT}`);
   root.setAttribute('width', String(TEST_PICTURE_WIDTH)); root.setAttribute('height', String(TEST_PICTURE_HEIGHT));
   return new XMLSerializer().serializeToString(root);
 }
@@ -89,27 +103,45 @@ function rasterizeSvg(cleanSvgText) {
   });
 }
 
+/** Why an answer without two readable drawings failed, in words for the person. */
+function describeUnusableAnswer({ text, truncated }) {
+  const words = (text || '').trim();
+  if (truncated) return 'The answer was cut off. Try simpler descriptions.';
+  if (!words) return 'Claude sent an empty answer. Try again.';
+  if (!/<svg/i.test(words)) return `Claude answered in words instead of drawing: "${words.length > PROMPT_MAX_QUOTED_CHARS ? `${words.slice(0, PROMPT_MAX_QUOTED_CHARS)}…` : words}"`;
+  return 'Claude did not return two usable drawings. Try again or describe them more simply.';
+}
+
+/** Throws an Error for the person when the two drawings cannot make a hidden pair. `fit` comes from measureLookFit. */
+function rejectUnusableDrawings(fit) {
+  if (fit.shadowShare < CUSTOM_MIN_SHADOW_SHARE) throw new Error('The shadow drawing came out nearly empty. Try again.');
+  if (fit.shadowShare > PROMPT_MAX_SHADOW_SHARE) throw new Error('The shadow drawing fills nearly the whole picture, so it has no shape. Try again, or describe a clearer shape for the shadow.');
+  if (fit.lookShare < CUSTOM_MIN_LOOK_SHARE) throw new Error('The hidden-picture drawing came out nearly empty. Try again.');
+  if (fit.lookInsideShare < PROMPT_MIN_LOOK_INSIDE_SHARE) throw new Error(`Only ${formatPercent(fit.lookInsideShare)} of the hidden picture fits inside the shadow. Try again, or describe a bigger shadow.`);
+  if (fit.lookShare * fit.lookInsideShare > PROMPT_MAX_LOOK_SHARE_OF_SHADOW * fit.shadowShare) throw new Error('The hidden picture fills the whole shadow, so there is no room for the lamp. Describe two different pictures, the shadow bigger than the hidden one.');
+}
+
 /**
  * Asks Claude for both pictures and builds a pair from them. `sample` is the artifact's ask-Claude function.
- * Resolves { pair, fit, rawFit (before trimming), wasTrimmed, lampClearanceRatio, shadowCanvas, lookCanvas }; rejects with an Error whose message is for the person.
+ * Resolves { pair, fit, rawFit (before trimming), wasTrimmed, strokeMm, lampClearanceRatio, shadowCanvas, lookCanvas }; rejects with an Error whose message is for the person.
  */
 async function generatePairFromPrompts(sample, shadowDescription, lookDescription, abortSignal) {
   const prompt = buildPicturePrompt(shadowDescription.slice(0, PROMPT_MAX_PROMPT_CHARS), lookDescription.slice(0, PROMPT_MAX_PROMPT_CHARS));
   let answer;
   try { answer = await sample(prompt, { cache: false, signal: abortSignal, modelTier: 'default' }); }
   catch (error) {
+    if (abortSignal && abortSignal.aborted) throw new Error('Claude took too long. Try again.');
     if (error && error.code === 'rate_limited') throw new Error('Too many requests just now. Wait a minute and try again.');
     if (error && error.code === 'not_granted') throw new Error('This page may not ask Claude here.');
     throw new Error((error && error.message) || 'Claude could not answer. Try again.');
   }
   const { shadowSvg, lookSvg } = extractPictureSvgs(answer.text || '');
   const cleanShadow = sanitizeSvg(shadowSvg), cleanLook = sanitizeSvg(lookSvg);
-  if (!cleanShadow || !cleanLook) throw new Error(answer.truncated ? 'The answer was cut off. Try simpler descriptions.' : 'Claude did not return two usable drawings. Try again or describe them more simply.');
+  if (!cleanShadow || !cleanLook) throw new Error(describeUnusableAnswer(answer));
   const [shadowCanvas, rawLookCanvas] = await Promise.all([rasterizeSvg(cleanShadow), rasterizeSvg(cleanLook)]);
   const drawShadow = canvasDrawFunction(shadowCanvas);
   const fit = measureLookFit(drawShadow, canvasDrawFunction(rawLookCanvas));
-  if (fit.shadowShare < CUSTOM_MIN_SHADOW_SHARE) throw new Error('The shadow drawing came out nearly empty. Try again.');
-  if (fit.lookShare < CUSTOM_MIN_LOOK_SHARE) throw new Error('The hidden-picture drawing came out nearly empty. Try again.');
+  rejectUnusableDrawings(fit);
   const lookCanvas = intersectInk(rawLookCanvas, shadowCanvas);     // blocks can only stand where the shadow is dark: trim the rest
   const built = buildCustomPair({ name: `${lookDescription.slice(0, 40)} → ${shadowDescription.slice(0, 40)}`, drawShadow, drawLook: canvasDrawFunction(lookCanvas) });
   return { ...built, rawFit: fit, shadowCanvas, lookCanvas, wasTrimmed: fit.lookInsideShare < PROMPT_MIN_LOOK_INSIDE_SHARE_WARNING };

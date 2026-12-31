@@ -141,6 +141,12 @@ hiddenShapeElements.lookFileInput.addEventListener('change', () => { const file 
 hiddenShapeElements.clearButton.addEventListener('click', clearHiddenLook);
 hiddenShapeElements.note.textContent = 'No hidden look loaded.';
 
+/** What may look poor in a pair that was just built (see buildCustomPair), or '' when nothing stands out. */
+function pairCaution({ strokeMm, lampClearanceRatio }) {
+  if (strokeMm < UNREADABLE_STROKE_MM) return `Made, but the lines of the hidden picture are only about ${Math.round(strokeMm)} mm thick, so parts may be hard to read with the lamp off. A shorter name or a simpler picture reads better.`;
+  return lampClearanceRatio < 1 ? 'Made. The lamp sits close to the hidden picture, so a few blocks near it may be out of place.' : '';
+}
+
 /* ---------- Describe both pictures (Claude draws them) ---------- */
 const promptElements = {
   lookInput: document.getElementById('promptLook'), shadowInput: document.getElementById('promptShadow'),
@@ -162,13 +168,13 @@ async function makePairFromPrompts() {
   promptElements.makeButton.disabled = true;
   promptElements.note.textContent = 'Claude is drawing both pictures…';
   try {
-    const result = await generatePairFromPrompts(askClaude, shadowDescription, lookDescription);
+    const result = await generatePairFromPrompts(askClaude, shadowDescription, lookDescription, AbortSignal.timeout(PROMPT_TIMEOUT_MS));
     showPreview(promptElements.lookPreview, result.lookCanvas);
     showPreview(promptElements.shadowPreview, result.shadowCanvas);
     loadHiddenPairDefinition(result.pair);
     promptElements.note.textContent = result.wasTrimmed
       ? `Done. Only ${formatPercent(result.rawFit.lookInsideShare)} of the hidden picture fitted inside the shadow, so the rest was trimmed. Try a bigger shadow or a smaller hidden picture.`
-      : 'Done. Now learning the block layout; flip between "Simulated shadow" and "Lamp off" above.';
+      : pairCaution(result) || 'Done. Now learning the block layout; flip between "Simulated shadow" and "Lamp off" above.';
   } catch (error) {
     promptElements.note.textContent = error.message || 'Something went wrong. Try again.';
   }
@@ -244,12 +250,10 @@ function loadFacePhoto(file) {
 function makeNameFacePair() {
   if (!nameFace.fit) return;
   const name = nameFaceElements.nameInput.value.trim();
-  const { pair, strokeMm, lampClearanceRatio } = buildCustomPair({ name: `${name} hidden in a face`, drawShadow: currentFaceDraw(), drawLook: nameFace.fit.draw });
-  loadHiddenPairDefinition(pair);
-  nameFaceElements.note.textContent = strokeMm < UNREADABLE_STROKE_MM
-    ? `Made, but the letters are only about ${Math.round(strokeMm)} mm thick, so some may be hard to read with the lamp off. A shorter name reads better.`
-    : lampClearanceRatio < 1 ? 'Made. The lamp sits close to the letters, so a few blocks near it may be out of place.'
-    : 'Made. Now learning the block layout; flip between "Simulated shadow" and "Lamp off" above.';
+  const built = buildCustomPair({ name: `${name} hidden in a face`, drawShadow: currentFaceDraw(), drawLook: nameFace.fit.draw });
+  loadHiddenPairDefinition(built.pair);
+  nameFaceElements.note.textContent = pairCaution(built)
+    || 'Made. Now learning the block layout; flip between "Simulated shadow" and "Lamp off" above.';
 }
 
 nameFaceElements.nameInput.addEventListener('input', () => scheduleNameFacePreview());
