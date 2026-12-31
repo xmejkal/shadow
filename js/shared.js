@@ -44,7 +44,7 @@ const DEFAULT_SETTINGS = {
   blockLayoutStyle: 'organic', layoutRandomness: 0.6, layoutSeed: 1, detailStrategy: 'finer-outside', pegWidthMm: 4, placementStrategy: 'scattered', learningSteps: 3000,
   includeGroundPlate: true, groundPlateThicknessMm: 2,
   // Terrain board
-  terrainMaxReliefMm: 60, terrainCellMm: 1, terrainBaseThicknessMm: 3, terrainClearanceMm: 0.6, terrainShadowTiltPercent: 4, terrainFloorStyle: 'rolling-hills', terrainHillHeightMm: 8, terrainHillSizeMm: 60, terrainCrestLeadMm: 1,
+  terrainMaxReliefMm: 60, terrainCellMm: 1, terrainBaseThicknessMm: 3, terrainClearanceMm: 0.6, terrainShadowTiltPercent: 12, terrainFloorStyle: 'rolling-hills', terrainHillHeightMm: 8, terrainHillSizeMm: 60, terrainCrestLeadMm: 1,
   // Hidden shape: what the blocks look like with the lamp off (scattered placement only)
   lampOffLookId: 'none', lookStrength: 8, lookDensityPercent: 45, lookCellMm: 8, lookReliefMaxMm: 60, lookReliefStrength: 10,
 };
@@ -110,7 +110,7 @@ const SETTINGS_SCHEMA = [
   { group: 'Terrain', engines: ONLY_TERRAIN, key: 'terrainHillHeightMm', slider: [0, 25], label: 'Hill height', hint: 'rolling hills only; hills keep away from the shadows', unit: 'mm', min: 0, max: 60, step: 0.5 },
   { group: 'Terrain', engines: ONLY_TERRAIN, key: 'terrainHillSizeMm', slider: [20, 150], label: 'Hill size', hint: 'rolling hills only: distance from hill to hill', unit: 'mm', min: 10, max: 400, step: 5 },
   { group: 'Terrain', engines: ONLY_TERRAIN, key: 'terrainClearanceMm', impactNotMeasured: true, slider: [0.2, 2], label: 'Shadow safety margin', hint: 'how far under the light ray the shaded slopes sit', unit: 'mm', min: 0.1, max: 3, step: 0.1 },
-  { group: 'Terrain', engines: ONLY_TERRAIN, key: 'terrainShadowTiltPercent', impactNotMeasured: true, slider: [0, 15], label: 'Shaded slope extra steepness', hint: 'how much steeper the shaded slopes fall than the light ray; keeps them dark', unit: '%', min: 0, max: 40, step: 0.5 },
+  { group: 'Terrain', engines: ONLY_TERRAIN, key: 'terrainShadowTiltPercent', impactNotMeasured: true, slider: [0, 15], label: 'Shaded slope extra steepness', hint: 'how much steeper the shaded slopes fall than the light ray; keeps them dark, also when the lamp hangs a few mm too high', unit: '%', min: 0, max: 40, step: 0.5 },
   { group: 'Terrain', engines: ONLY_TERRAIN, key: 'terrainCrestLeadMm', impactNotMeasured: true, slider: [0, 4], label: 'Ridge edge placement', hint: 'moves each ridge front this far toward the lamp so its lit line falls outside the shadow', unit: 'mm', min: 0, max: 10, step: 0.25 },
   { group: 'Printing', engines: ONLY_TERRAIN, key: 'terrainBaseThicknessMm', slider: [1, 10], label: 'Solid base under the floor', unit: 'mm', min: 0.6, max: 30, step: 0.2 },
   { group: 'Printing', engines: ONLY_BLOCKS, key: 'includeGroundPlate', type: 'check', label: 'Ground plate under the blocks (one printed piece)' },

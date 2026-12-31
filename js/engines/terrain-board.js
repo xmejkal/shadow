@@ -506,7 +506,7 @@ function terrainReadmeText(design) {
   const lines = [
     'SHADOW ART: terrain board',
     '',
-    'Print it (shadow-art.stl), put one LED at the position in terrain-board-lamp-position.txt, and look at the shadow on a white wall or a sheet held flat.',
+    'Print it (shadow-art.stl), put one LED at the position in terrain-board-lamp-position.txt, and look at the board from straight above: the picture is the shadow on the board itself.',
     ...(predictedMatch ? [`Predicted match with your picture: ${predictedMatch} (computer simulation).`] : []),
     `Board: ${design.boardWidthMm.toFixed(0)} x ${design.boardDepthMm.toFixed(0)} mm, highest point ${design.maxHeightMm.toFixed(1)} mm above the floor.`,
     '',
@@ -516,6 +516,7 @@ function terrainReadmeText(design) {
     '  Expect a faint thin lit line at the front of each ridge, most visible in long dark areas.',
     '  Thin line drawings come out weakest. Bold shapes (moon, heart, bird) work best.',
     '  Shadow that falls inside the clear circle around the lamp is lost.',
+    '  Hang the lamp at the exact height. A few mm too high costs the most: light then reaches over the ridges.',
     '  Use opaque filament. Light-coloured thin walls can leak light, and a small LED gives a sharper shadow.',
     '',
     'Printing',

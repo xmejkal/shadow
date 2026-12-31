@@ -1,0 +1,17 @@
+/* Card "Check the real shadow" (js/photo-score-ui.js) */
+.photo-stage{position:relative;margin:8px 0;line-height:0}
+.photo-stage[hidden]{display:none}
+.photo-stage>canvas:first-child{width:100%;height:auto;border-radius:10px}
+.photo-stage svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.photo-stage polygon{fill:none;stroke:#ffb54a;stroke-width:2;vector-effect:non-scaling-stroke}
+.photo-corner{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;padding:0;border:2px solid #ffb54a;border-radius:50%;background:rgb(255 181 74/.18);color:#fff;font:700 13px Inter,sans-serif;text-shadow:0 0 4px #000;cursor:grab;touch-action:none}
+.photo-corner:focus-visible{outline:var(--focus-ring);outline-offset:2px}
+.photo-loupe{position:absolute;top:8px;border:2px solid #ffb54a;border-radius:50%;pointer-events:none}
+.photo-loupe[hidden]{display:none}
+.photo-numbers{border-collapse:collapse;margin:12px 0;font-variant-numeric:tabular-nums}
+.photo-numbers :is(th,td){padding:4px 16px 4px 0;text-align:left;font-weight:500}
+.photo-numbers tr:nth-child(2) td{font:700 20px Archivo,Inter,sans-serif}
+.photo-pictures{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.photo-pictures figure{margin:0}
+.photo-pictures canvas{width:100%;border-radius:8px}
+.photo-pictures figcaption{font-size:13px;color:var(--muted)}

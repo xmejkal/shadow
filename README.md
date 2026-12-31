@@ -109,6 +109,7 @@ js/lamp-spot-*.js             suggests the best lamp spot for the picture
 js/parameter-search.js        search strategies shared by the lamp spot search and the sculpture lab
 js/sculpture-lab-*.js         sculpture for two or three lamps: each lamp casts its own picture on its own wall
 js/hidden-*.js, js/lamp-off-looks.js   hidden shape: a second picture seen with the lamp off
+js/photo-score*.js            match score from a photo of the real shadow (corners, camera angle, ridge height, lamp brightness)
 js/page-modes.js              tabs: one mode (Photo, Hidden shape, Name in a face, Sculpture lab) at a time
 js/first-run-guide.js         four-step guide for a first visit, brought back with "Show me how it works"
 js/engines/*.js               one file per engine; scattered-placement.js is the blocks engine's learned placement
